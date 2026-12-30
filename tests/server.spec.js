@@ -58,7 +58,7 @@ test( `an invitation signs in with a cookie scripts can't read, and opens the ch
     const start = { gutenberg_id: 84, title: `Frankenstein`, language: `Albanian (Gheg, Kosovar)`, level: `a2` }
     const { code } = ( await call( `POST /api/people`, { cookie: owner, body: { name: `Lea`, start } } ) ).body
     const joined = await call( `POST /api/join`, { body: { code } } )
-    expect( joined.body ).toEqual( { name: `Lea`, is_owner: false, start, left: 1 } )
+    expect( joined.body ).toEqual( { id: expect.any( Number ), name: `Lea`, is_owner: false, start, left: 1 } )
     expect( joined.cookie ).toContain( `HttpOnly; Secure; SameSite=Lax` )
     // The code is shown once; the list never contains it
     expect( JSON.stringify( await call( `GET /api/people`, { cookie: owner } ) ) ).not.toContain( code )
@@ -165,6 +165,13 @@ test( `an answer is paid, booked and shared even when the reader scrolls away`, 
     await fake( { requests: [], delay_ms: 0 } )
     expect( ( await call( `POST /api/translate`, { cookie: reader.cookie, body: page } ) ).body.translations[1] ).toContain( `[TRANSLATED]` )
     expect( ( await fake() ).requests ).toHaveLength( 0 )
+} )
+
+test( `text that stays the same in translation is not kept on the server`, async () => {
+    await fake( { content: `Paris, 1910.` } )
+    const name = { ...page_of_text(), sentences: [ `Paris, 1910.` ] }
+    for( let i = 0; i < 2; i++ ) expect( ( await call( `POST /api/translate`, { cookie: owner, body: name } ) ).body.translations ).toEqual( [ `Paris, 1910.` ] )
+    expect( ( await fake() ).requests ).toHaveLength( 2 )
 } )
 
 test( `many requests at once cannot run far past the limit`, async () => {

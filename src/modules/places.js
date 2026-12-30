@@ -1,12 +1,17 @@
 import { get_all_progress, get_progress, save_progress } from './cache.js'
 import { fetch_places, push_place } from './api.js'
+import { use_settings_store } from '../stores/settings_store.js'
 import { log } from 'mentie'
 
-// A place: { book_id, last_read_at, chapter_index, chapter_label, sentence_id, sentence_part, percent, language, level }
+// A place: { book_id, last_read_at, chapter_index, chapter_label, sentence_id, sentence_part, page, percent, language, level }
+// and only on this device: `reader`, whose place it is, and `unread`, when the book was opened but no page was turned
 
 const SHARE_DELAY_MS = 4_000
 const REMEMBER_MS = 60_000
-const newest = ( a, b ) => !b || a && a.last_read_at >= b.last_read_at ? a : b
+const current_reader = () => use_settings_store.getState().me?.id
+// Just opening a book never beats having read in it
+const read_at = place => !place || place.unread ? `` : place.last_read_at
+const newest = ( a, b ) => a && ( !b || read_at( a ) >= read_at( b ) ) ? a : b
 
 // The server hears about it once reading pauses; the device is always up to date. Chapter names stay here.
 const waiting = new Map()
@@ -15,9 +20,10 @@ let share_timer
 const share_now = () => {
     clearTimeout( share_timer )
     share_timer = null
-    const places = [ ...waiting.values() ]
+    // Never someone else's places, when two people share a device
+    const places = [ ...waiting.values() ].filter( ( { reader, unread } ) => reader === current_reader() && !unread )
     waiting.clear()
-    places.forEach( ( { chapter_label, ...place } ) => push_place( place ).catch( error => {
+    places.forEach( ( { chapter_label, unread, ...place } ) => push_place( place ).catch( error => {
         log.debug( `Place not shared:`, error.message )
         // Without an answer it was the connection: keep it for later, unless reading went on
         if( !error.status && !waiting.has( place.book_id ) ) waiting.set( place.book_id, place )
@@ -38,7 +44,7 @@ let remembered = { at: 0, places: [] }
 const share_newer = async places => {
     const known = new Map( places.map( place => [ place.book_id, place ] ) )
     const local = await get_all_progress().catch( () => [] )
-    local.filter( place => place.last_read_at > ( known.get( place.book_id )?.last_read_at || `` ) ).forEach( share_soon )
+    local.filter( place => read_at( place ) > read_at( known.get( place.book_id ) ) ).forEach( share_soon )
 }
 
 /**
@@ -76,12 +82,20 @@ export const load_place = async book_id => {
     return newest( local, remote.find( place => place.book_id === book_id ) )
 }
 
+/** Where another device got to in the meantime, or null when this one is up to date */
+export const newer_elsewhere = async book_id => {
+    remembered = { at: 0, places: [] }
+    const remote = ( await remote_places( 10_000 ) ).find( place => place.book_id === book_id )
+    const local = await get_progress( book_id ).catch( () => undefined )
+    return remote && Number.isInteger( remote.chapter_index ) && read_at( remote ) > read_at( local ) ? remote : null
+}
+
 /** Remembers a place on this device now and on the server shortly after */
 export const save_place = async place => {
-    const dated = { ...place, last_read_at: new Date().toISOString() }
+    const dated = { ...place, last_read_at: new Date().toISOString(), reader: current_reader() }
     share_soon( dated )
     await save_progress( dated )
 }
 
 /** Opens a book at its beginning with a language and level already chosen */
-export const start_book = ( book_id, { language, level } ) => save_place( { book_id, chapter_index: null, language, level, percent: 0 } )
+export const start_book = ( book_id, { language, level } ) => save_place( { book_id, chapter_index: null, language, level, percent: 0, unread: true } )

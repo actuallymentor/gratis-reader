@@ -14,7 +14,7 @@ const DEMO_EPUB_PATH = fileURLToPath( new URL( `../fixtures/book.epub`, import.m
 const demo_epub_bytes = readFile( DEMO_EPUB_PATH )
 
 const settings_storage = () => JSON.stringify( {
-    state: { me: { name: `Test reader`, is_owner: false } },
+    state: { me: { id: 7, name: `Test reader`, is_owner: false } },
     version: 3
 } )
 

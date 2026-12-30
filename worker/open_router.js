@@ -1,7 +1,8 @@
 // The only place that talks to OpenRouter, and the only place that sees the owner's key
 
 const DEFAULT_URL = `https://openrouter.ai/api/v1`
-const TIMEOUT_MS = 60_000
+// Cloudflare stops a request 30 s after its reader has left; the bill must be booked before that
+const TIMEOUT_MS = 25_000
 // Should an answer ever come without a price, count something rather than nothing
 const UNKNOWN_COST_USD = 0.002
 

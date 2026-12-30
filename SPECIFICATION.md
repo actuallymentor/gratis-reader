@@ -75,8 +75,8 @@ One Worker (`worker/`) next to the static site, one SQLite Durable Object (`Ledg
 
 ## Known limits
 
-- One device is for one person: whoever signs in sees the books already on it.
-- A place read on two devices at once: the last page turned wins.
+- One device is for one person: whoever signs in sees the books already on it. Places are never sent to the server under another name.
+- With two devices reading at the same moment, the last page turned wins.
 
 ## Not planned
 

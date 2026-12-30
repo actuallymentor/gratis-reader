@@ -194,6 +194,12 @@ export const use_pages = ( { stage_ref, columns_ref, content_key, start, reflow_
         // There is nothing left to scroll beyond the outer pages, so a swipe there opens the next chapter
         const on_touch_end = event => {
             moving_ref.current.touching = false
+            // The phone was turned with a finger on the page
+            if( Math.abs( page_width() - moving_ref.current.width ) > 0.5 ) {
+                moving_ref.current.scrolling = false
+                touch_start = null
+                return measure()
+            }
             on_scroll()
             const start_point = touch_start
             touch_start = null

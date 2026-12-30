@@ -18,17 +18,28 @@ const STOPPING = [ `limit_reached`, `switched_off`, `not_invited`, `out_of_credi
 export const call_api = async ( route, { body, signal } = {} ) => {
 
     const [ method, path ] = route.split( ` ` )
-    const timeout = AbortSignal.timeout( TIMEOUT_MS )
+    // By hand: AbortSignal.any would lock out iPhones that stop at iOS 16
+    const controller = new AbortController()
+    const abort = () => controller.abort()
+    const timer = setTimeout( abort, TIMEOUT_MS )
+    if( signal?.aborted ) abort()
+    signal?.addEventListener( `abort`, abort )
+
     const response = await fetch( `/api${ path }`, {
         method,
         ...method === `GET` ? {} : { headers: { 'Content-Type': `application/json` }, body: JSON.stringify( body || {} ) },
         // Phones close the page right after the last save
         keepalive: path === `/places` && method === `PUT`,
-        signal: signal ? AbortSignal.any( [ signal, timeout ] ) : timeout
+        signal: controller.signal
+    } ).catch( error => {
+        clearTimeout( timer )
+        throw error
     } )
 
     // A missing server answers with the app's own page instead of JSON
     const answer = await response.json().catch( () => ( { error: `translator_down` } ) )
+    clearTimeout( timer )
+    signal?.removeEventListener( `abort`, abort )
     if( response.ok && !answer.error ) return answer
 
     log.warn( `${ route } failed:`, response.status, answer.error )

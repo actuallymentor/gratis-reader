@@ -370,7 +370,7 @@ export const use_book = ( book_id, ahead_word_budget = 0 ) => {
         retry_chapter,
         resolve_asset,
         // "en-GB" and "en" are the same language to a translator
-        source_language: book_meta?.source_language || epub_data?.metadata?.language?.split( `-` )[0] || `en`,
+        source_language: book_meta?.source_language || epub_data?.metadata?.language?.split( /[-_]/ )[0] || `en`,
         update_source_language
     }
 

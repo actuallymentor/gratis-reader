@@ -142,6 +142,24 @@ test.describe( `Pages`, () => {
         expect( calls.saved_places[0] ).not.toHaveProperty( `chapter_label` )
     } )
 
+    test( `coming back to an open book continues where another device got`, async ( { page } ) => {
+        await seed_epub( page, numbered_chapters( [ 12, 40 ] ), { place: { chapter_index: 0, language: `Spanish`, level: `a2` } } )
+        const calls = await mock_api( page, same )
+        await open_seeded_reader( page )
+        await settled( page )
+        calls.places = [ { book_id: SEEDED_BOOK_ID, chapter_index: 1, percent: 50, language: `Spanish`, level: `a2`, last_read_at: `2999-01-01T00:00:00.000Z` } ]
+        await page.evaluate( () => document.dispatchEvent( new Event( `visibilitychange` ) ) )
+        await expect( page.locator( SENTENCE ).first() ).toContainText( `word1x0x0` )
+    } )
+
+    test( `a place read by someone else on this device is never sent under your name`, async ( { page } ) => {
+        await seed_epub( page, numbered_chapters( [ 40 ] ), { place: { chapter_index: 0, language: `Spanish`, level: `a2`, reader: 3 } } )
+        const calls = await mock_api( page, same )
+        await open_seeded_reader( page )
+        await page.waitForTimeout( 4_800 )
+        expect( calls.saved_places ).toEqual( [] )
+    } )
+
     test( `turning back from a short chapter lands on the last page of a long one`, async ( { page } ) => {
         await seed_epub( page, numbered_chapters( [ 60, 2 ] ) )
         await mock_api( page, same )

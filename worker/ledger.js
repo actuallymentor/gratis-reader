@@ -4,7 +4,7 @@ import { DEFAULT_MODEL } from './open_router.js'
 export const MONTHLY_LIMIT_USD = 3
 // One reader's paid requests at the same time: enough for two devices, and the most that can go over the limit
 const MAX_RUNNING = 10
-const RUNNING_MS = 90_000
+const RUNNING_MS = 40_000
 
 const month_of = date => date.toISOString().slice( 0, 7 )
 const random_code = () => btoa( String.fromCharCode( ...crypto.getRandomValues( new Uint8Array( 16 ) ) ) )
@@ -29,7 +29,6 @@ export class Ledger extends DurableObject {
     constructor( ctx, env ) {
         super( ctx, env )
         this.sql = ctx.storage.sql
-        this.running = new Map()
         this.sql.exec( `
             CREATE TABLE IF NOT EXISTS people (
                 id INTEGER PRIMARY KEY, name TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE,
@@ -47,6 +46,8 @@ export class Ledger extends DurableObject {
                 person_id INTEGER NOT NULL, book_id TEXT NOT NULL, place TEXT NOT NULL, read_at TEXT NOT NULL,
                 PRIMARY KEY ( person_id, book_id )
             );
+            -- One row per paid request that has not been billed yet. In memory it would be lost whenever Cloudflare rests the ledger.
+            CREATE TABLE IF NOT EXISTS running ( person_id INTEGER NOT NULL, started INTEGER NOT NULL );
             CREATE TABLE IF NOT EXISTS settings ( key TEXT PRIMARY KEY, value TEXT NOT NULL );
         ` )
     }
@@ -114,15 +115,15 @@ export class Ledger extends DurableObject {
         const { usd, extra_usd } = this.spend_of( person_id )
         if( usd >= MONTHLY_LIMIT_USD + extra_usd ) return `limit_reached`
         // Requests that never reported back are forgotten
-        const running = ( this.running.get( person_id ) || [] ).filter( started => Date.now() - started < RUNNING_MS )
-        if( running.length >= MAX_RUNNING ) return `busy`
-        this.running.set( person_id, [ ...running, Date.now() ] )
+        this.sql.exec( `DELETE FROM running WHERE started < ?`, Date.now() - RUNNING_MS )
+        if( this.one( `SELECT COUNT(*) AS count FROM running WHERE person_id = ?`, person_id ).count >= MAX_RUNNING ) return `busy`
+        this.sql.exec( `INSERT INTO running ( person_id, started ) VALUES ( ?, ? )`, person_id, Date.now() )
         return null
     }
 
     /** Books the cost of one answer and shares its translations. Runs even when the reader has already left. */
     settle( person_id, cost, shared = {} ) {
-        this.running.get( person_id )?.shift()
+        this.sql.exec( `DELETE FROM running WHERE rowid = ( SELECT rowid FROM running WHERE person_id = ? ORDER BY started LIMIT 1 )`, person_id )
         const now = new Date()
         this.sql.exec( `
             INSERT INTO spend ( person_id, month, usd ) VALUES ( ?, ?, ? )

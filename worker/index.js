@@ -17,7 +17,7 @@ const read_body = request => request.json().catch( () => {
 } )
 
 // What a reader may know about themselves: no amounts, only how much of the month is left
-const public_reader = ( { name, is_owner, start, left } ) => ( { name, is_owner, start, left } )
+const public_reader = ( { id, name, is_owner, start, left } ) => ( { id, name, is_owner, start, left } )
 
 /**
  * Answers one reading request: shared translations first, the model for the rest.
@@ -54,8 +54,9 @@ const run_job = async ( { code_hash, body, env, ctx, ledger }, job ) => {
     } )
     const work = answered.then( async ( { content, cost } ) => {
         const fresh = job.read( content, asked )
+        // A name or date that stays the same is original text, and that is never stored
         const to_share = use_shared
-            ? Object.fromEntries( missing.flatMap( ( index, n ) => fresh[n] ? [ [ keys[index], fresh[n] ] ] : [] ) )
+            ? Object.fromEntries( missing.flatMap( ( index, n ) => fresh[n] && fresh[n] !== asked[n] ? [ [ keys[index], fresh[n] ] ] : [] ) )
             : {}
         await ledger.settle( reader.id, cost, to_share )
         return fresh
@@ -79,13 +80,13 @@ const run_job = async ( { code_hash, body, env, ctx, ledger }, job ) => {
 // --- Routes ---
 
 const PLACE_ID_RE = /^book_[\w-]{1,80}$/
-const read_place = ( { book_id, last_read_at, chapter_index, sentence_id, sentence_part, percent, language, level } ) => {
+const read_place = ( { book_id, last_read_at, chapter_index, sentence_id, sentence_part, page, percent, language, level } ) => {
     // An invited reader has a language and level before they have a chapter
     const valid = PLACE_ID_RE.test( book_id ) && !Number.isNaN( Date.parse( last_read_at ) ) && ( chapter_index === null || Number.isInteger( chapter_index ) )
     if( !valid ) throw new ServiceError( `bad_request`, 400 )
     // A device with a wrong clock must not hold on to a place forever
     const read_at = new Date( Math.min( Date.parse( last_read_at ), Date.now() ) ).toISOString()
-    const place = { book_id, last_read_at: read_at, chapter_index, sentence_id, sentence_part, percent, language, level }
+    const place = { book_id, last_read_at: read_at, chapter_index, sentence_id, sentence_part, page, percent, language, level }
     if( JSON.stringify( place ).length > 1_000 ) throw new ServiceError( `bad_request`, 400 )
     return place
 }

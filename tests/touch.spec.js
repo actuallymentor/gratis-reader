@@ -87,6 +87,8 @@ test.describe( `Touching the text on a phone`, () => {
         await sentence( page, 0 ).getByText( `river` ).tap()
         await bubble( page ).getByRole( `button`, { name: `My level` } ).tap()
         await expect( sentence( page, 0 ) ).toHaveText( `a2 The river was wide.` )
+        // The old sentence itself comes back, nobody is asked for a new one
+        expect( calls.translate.filter( body => body.sentences[0] === `The river was wide.` ) ).toHaveLength( 2 )
 
         // Nothing is easier than Caveman
         await page.getByRole( `button`, { name: /^Level:/ } ).tap()

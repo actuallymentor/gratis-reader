@@ -34,6 +34,8 @@ export const create_translator = ( { source_language, target_language, level, on
     const { signal } = controller
     const translations = {}
     const eased = {}
+    // What an easier sentence replaced, so "My level" brings back exactly that
+    const normal = {}
     const checked = new Set()
     const in_flight = new Set()
     const failures = new Map()
@@ -50,12 +52,14 @@ export const create_translator = ( { source_language, target_language, level, on
     const keep = ( sentence, translated, eased_to = null ) => {
         translations[sentence.id] = translated
         eased[sentence.id] = eased_to
+        if( !eased_to ) delete normal[sentence.id]
         failures.delete( sentence.id )
         return save_translation( {
             key: cache_key( sentence.id, target_language, level ),
             original: sentence.text,
             translated,
             eased_to,
+            normal: normal[sentence.id],
             language: target_language,
             level,
             created_at: new Date().toISOString()
@@ -98,6 +102,7 @@ export const create_translator = ( { source_language, target_language, level, on
             if( !record || moved_paragraphs.has( paragraph_of( id ) ) || !belongs_to( record, sentence ) ) return
             translations[id] = record.translated
             eased[id] = record.eased_to
+            if( record.normal ) normal[id] = record.normal
         } )
         moved.forEach( ( { sentence, record } ) => {
             if( !( sentence.id in translations ) ) keep( sentence, record.translated, record.eased_to )
@@ -120,7 +125,9 @@ export const create_translator = ( { source_language, target_language, level, on
 
     const remember_failure = ( { id }, error ) => {
         const attempts = ( failures.get( id )?.attempts || 0 ) + 1
-        const delay = Math.max( RETRY_DELAYS_MS[attempts - 1] ?? Infinity, error?.retry_after_ms || 0 )
+        // Without an answer it was the connection, and that comes back
+        const rest = error && !error.status ? RETRY_DELAYS_MS.at( -1 ) : Infinity
+        const delay = Math.max( RETRY_DELAYS_MS[attempts - 1] ?? rest, error?.retry_after_ms || 0 )
         failures.set( id, { attempts, retry_at: Date.now() + delay } )
     }
 
@@ -146,7 +153,8 @@ export const create_translator = ( { source_language, target_language, level, on
                 if( answers[index] ) keep( sentence, answers[index] )
                 else if( !stopped ) remember_failure( sentence )
             } )
-            failing = !stopped && !answers.some( Boolean )
+            // One sentence the model refuses is no reason to call the translator broken
+            failing = false
         } catch ( error ) {
             if( signal.aborted ) return
             // A stop is not this sentence's fault: it stays in the queue for "Try again"
@@ -198,12 +206,19 @@ export const create_translator = ( { source_language, target_language, level, on
          * @returns {Promise<string|null>} The new translation, or null when it did not work
          */
         translate_again: async ( sentence, { at = level, fresh = false } = {} ) => {
+            if( at === level && !fresh && normal[sentence.id] ) {
+                const before = normal[sentence.id]
+                keep( sentence, before )
+                publish()
+                return before
+            }
             const answer = await request_translations( {
                 sentences: [ sentence.text ], context: sentence.context,
                 source_language, target_language, level: at, fresh, signal
             } ).catch( error => log.warn( `Could not translate again:`, error.message ) )
             const [ translated ] = answer?.translations || []
             if( !translated || signal.aborted ) return null
+            if( at !== level ) normal[sentence.id] ??= translations[sentence.id]
             keep( sentence, translated, at === level ? null : at )
             publish()
             return translated

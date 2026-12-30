@@ -1,6 +1,6 @@
 const TRANSLATE = text => `[TRANSLATED] ${ text }`
 const GLOSS = word => `Source ${ word.toLowerCase() }`
-export const ME = { name: `Test reader`, is_owner: false, start: null, left: 1 }
+export const ME = { id: 7, name: `Test reader`, is_owner: false, start: null, left: 1 }
 
 /**
  * Answers the app's own server from the test, and remembers every reading request.
@@ -15,7 +15,7 @@ export const ME = { name: `Test reader`, is_owner: false, start: null, left: 1 }
  */
 export const mock_api = async ( page, { translate = TRANSLATE, gloss = GLOSS, explain = () => `**Explained.** A short note.`, places = [] } = {} ) => {
 
-    const calls = { translate: [], words: [], explain: [], sentences: [], saved_places: [], fail: null, answers: { translate, gloss, explain } }
+    const calls = { translate: [], words: [], explain: [], sentences: [], saved_places: [], places, fail: null, answers: { translate, gloss, explain } }
     let gate = Promise.resolve()
     let open_gate = () => {}
     calls.hold = () => {
@@ -37,7 +37,7 @@ export const mock_api = async ( page, { translate = TRANSLATE, gloss = GLOSS, ex
         const body = request.postDataJSON()
 
         if( name === `me` ) return route.fulfill( { json: ME } )
-        if( name === `places` && request.method() === `GET` ) return route.fulfill( { json: { places } } )
+        if( name === `places` && request.method() === `GET` ) return route.fulfill( { json: { places: calls.places } } )
         if( name === `places` ) calls.saved_places.push( body )
         if( !reply[name] ) return route.fulfill( { json: { ok: true } } )
 

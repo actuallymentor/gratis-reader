@@ -13,7 +13,7 @@ import { use_translation } from '../../hooks/use_translation.js'
 import { book_percent, chapter_list, current_entry, sentences_in } from '../../modules/chapters.js'
 import { words_of } from '../../modules/glossary.js'
 import { is_same_language } from '../../modules/languages.js'
-import { load_place, save_place } from '../../modules/places.js'
+import { load_place, newer_elsewhere, save_place } from '../../modules/places.js'
 import { LEVELS } from '../../modules/prompts.js'
 import { use_service_store } from '../../stores/service_store.js'
 import { use_settings_store } from '../../stores/settings_store.js'
@@ -236,8 +236,8 @@ export default function ReaderPage() {
     const columns_ref = useRef( null )
     const overlay_open = settings_open || choosing || !!explained_id
 
-    // Opening a book is not reading it: true when it just opened at its place, then that place, false once the reader has moved
-    const reopened_ref = useRef( false )
+    // The last known spot in the text, `reopened` until the page shows it, or null in a book that is new here
+    const spot_ref = useRef( null )
 
     // --- Opening the book where it was left ---
 
@@ -252,7 +252,7 @@ export default function ReaderPage() {
             const chapter = has_place ? place.chapter_index : await first_text_chapter()
             if( cancelled ) return
             set_start( has_place ? place : null )
-            reopened_ref.current = has_place
+            spot_ref.current = has_place ? `reopened` : null
             go_to_chapter( chapter )
             // An invitation already chose the language, so it has a place without a chapter
             if( place ) set_reading( { language: place.language || last_language, level: place.level || last_level } )
@@ -352,15 +352,31 @@ export default function ReaderPage() {
     // Remember the place. While a chapter loads, `place` still belongs to the previous one.
     useEffect( () => {
         if( !is_ready || !place ) return
-        const { sentence_id, sentence_part } = place
+        const { sentence_id, sentence_part, page: picture_page } = place
         if( sentence_id && Number( sentence_id.split( `:` )[1] ) !== current_chapter ) return
-        // An old place that only just opened must not get today's date and win from a newer one on another device
-        const spot = JSON.stringify( [ current_chapter, sentence_id, sentence_part, language, level ] )
-        if( reopened_ref.current === true ) reopened_ref.current = spot
-        if( reopened_ref.current === spot ) return
-        reopened_ref.current = false
-        save_place( { book_id, chapter_index: current_chapter, chapter_label, sentence_id, sentence_part, percent, language, level } ).catch( () => {} )
+        // Only moving counts as reading. An old place that just opened must not get today's date and win from another device.
+        const spot = JSON.stringify( [ current_chapter, sentence_id, sentence_part, picture_page, language, level ] )
+        const before = spot_ref.current
+        spot_ref.current = spot
+        if( before === `reopened` || before === spot ) return
+        save_place( { book_id, chapter_index: current_chapter, chapter_label, sentence_id, sentence_part, page: picture_page, percent, language, level, ...before ? {} : { unread: true } } ).catch( () => {} )
     }, [ is_ready, book_id, current_chapter, chapter_label, place, percent, language, level ] )
+
+    // Back in an app that stayed open: go to where another device got in the meantime
+    useEffect( () => {
+        if( !is_ready ) return
+        const catch_up = async () => {
+            if( document.hidden ) return
+            const newer = await newer_elsewhere( book_id )
+            if( !newer ) return
+            spot_ref.current = `reopened`
+            set_reading( { language: newer.language || language, level: newer.level || level } )
+            if( newer.chapter_index === current_chapter ) go_to( newer )
+            else open_at( newer.chapter_index, newer )
+        }
+        document.addEventListener( `visibilitychange`, catch_up )
+        return () => document.removeEventListener( `visibilitychange`, catch_up )
+    }, [ is_ready, book_id, current_chapter, language, level, go_to, open_at ] )
 
     // --- Touching the text ---
 
@@ -425,8 +441,9 @@ export default function ReaderPage() {
     useEffect( () => {
         if( !glossary ) return
         if( !turbo_mode || trouble || overlay_open ) return glossary.warm( [] )
-        const by_sentence = Map.groupBy( in_view.words.filter( word => word.context ), word => word.sentence_id )
-        glossary.warm( [ ...by_sentence ].map( ( [ sentence_id, words ] ) => ( {
+        const by_sentence = {}
+        in_view.words.filter( word => word.context ).forEach( word => ( by_sentence[word.sentence_id] ||= [] ).push( word ) )
+        glossary.warm( Object.entries( by_sentence ).map( ( [ sentence_id, words ] ) => ( {
             words: words.map( ( { text } ) => text ), translated: words[0].context, original: sentence_by_id.get( sentence_id )?.text
         } ) ) )
     }, [ glossary, turbo_mode, trouble, overlay_open, in_view.words, sentence_by_id ] )
