@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.29.1] - 2026-12-30
+
+### Security
+- An explanation can no longer run code in the app. A manipulated book could make the model answer with HTML that read the stored API key; explanations now keep only plain formatting
+- The site only runs its own scripts and only talks to itself and OpenRouter
+
+### Added
+- An empty server and database next to the site. Nothing uses them yet: they are released first because Cloudflare cannot roll back past the release that creates a database
+
 ## [1.29.0] - 2026-10-03
 
 ### Added

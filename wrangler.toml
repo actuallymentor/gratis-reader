@@ -5,10 +5,24 @@
 # Cloudflare dashboard (Workers & Pages → Applications).
 
 name = "gratis-ai-reader"
+main = "worker/index.js"
 compatibility_date = "2026-02-24"
+
+# The app's own small database. This release only creates it: Cloudflare cannot roll back past
+# the deploy that first creates one, so it ships before anything depends on it.
+[[durable_objects.bindings]]
+name = "LEDGER"
+class_name = "Ledger"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = [ "Ledger" ]
 
 [assets]
 directory = "./dist"
+binding = "ASSETS"
+# Only the API runs code; every other file is served directly, which is free
+run_worker_first = [ "/api/*" ]
 
 # SPA routing — serve index.html for any path that doesn't match a static file.
 # Without this, direct navigation to /chat or lazy-loaded chunks on sub-routes 404.
