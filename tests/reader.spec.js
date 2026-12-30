@@ -187,21 +187,19 @@ test.describe( `Pages`, () => {
         await page_is( page, 2 )
     } )
 
-    test( `a file that is no book says so instead of loading forever`, async ( { page } ) => {
+    test( `a book without chapters says so instead of loading forever`, async ( { page } ) => {
         await mock_api( page )
-        await page.evaluate( async book_id => {
-            const { get_book, save_book } = await import( `/src/modules/cache.js` )
-            await save_book( { ...await get_book( book_id ), file: new Blob( [ `not a book` ] ) } )
-        }, SEEDED_BOOK_ID )
+        await seed_epub( page, [] )
         await page.goto( SEEDED_READER_URL )
         await expect( page.getByText( `This book could not be opened` ) ).toBeVisible( { timeout: 15_000 } )
     } )
 
-    test( `a place read by someone else on this device is never sent under your name`, async ( { page } ) => {
+    test( `someone else's place on this device is not yours, and is never sent under your name`, async ( { page } ) => {
         await seed_epub( page, numbered_chapters( [ 40 ] ), { place: { chapter_index: 0, language: `Spanish`, level: `a2`, reader: 3 } } )
         const calls = await mock_api( page, same )
-        await open_seeded_reader( page )
-        await page.waitForTimeout( 4_800 )
+        await page.goto( SEEDED_READER_URL )
+        await expect( page.getByRole( `button`, { name: `Start reading` } ) ).toBeVisible()
+        await page.waitForTimeout( 4_500 )
         expect( calls.saved_places ).toEqual( [] )
     } )
 
