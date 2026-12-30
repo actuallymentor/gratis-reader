@@ -56,7 +56,7 @@ const run_job = async ( { code_hash, body, env, ctx, ledger }, job ) => {
         const fresh = job.read( content, asked )
         // A name or date that stays the same is original text, and that is never stored
         const to_share = use_shared
-            ? Object.fromEntries( missing.flatMap( ( index, n ) => fresh[n] && fresh[n] !== asked[n] ? [ [ keys[index], fresh[n] ] ] : [] ) )
+            ? Object.fromEntries( missing.flatMap( ( index, n ) => fresh[n] && !job.originals.includes( fresh[n] ) ? [ [ keys[index], fresh[n] ] ] : [] ) )
             : {}
         await ledger.settle( reader.id, cost, to_share )
         return fresh

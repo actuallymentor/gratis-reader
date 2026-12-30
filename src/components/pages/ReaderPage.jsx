@@ -243,7 +243,7 @@ export default function ReaderPage() {
 
     useEffect( () => {
 
-        if( loading || !book_meta || reading || choosing ) return
+        if( loading || !book_meta || !spine.length || reading || choosing ) return
         let cancelled = false
 
         const open_at_place = async () => {
@@ -265,7 +265,7 @@ export default function ReaderPage() {
         }
 
     // The last language and level are only a starting point: changing them must not reopen the book
-    }, [ loading, book_meta, book_id, reading, choosing, first_text_chapter, go_to_chapter ] )
+    }, [ loading, book_meta, spine, book_id, reading, choosing, first_text_chapter, go_to_chapter ] )
 
     useEffect( () => {
         if( loading || book_meta ) return
@@ -369,8 +369,8 @@ export default function ReaderPage() {
         let cancelled = false
         const catch_up = async () => {
             if( document.hidden ) return
-            const newer = await newer_elsewhere( book_id )
-            if( !newer || cancelled ) return
+            const newer = await newer_elsewhere( book_id, () => !cancelled )
+            if( !newer ) return
             spot_ref.current = `reopened`
             set_reading( { language: newer.language || language, level: newer.level || level } )
             if( newer.chapter_index === current_chapter ) go_to( newer )
@@ -578,7 +578,7 @@ export default function ReaderPage() {
         >
             { selection && <>
                 <Button icon={ <Languages strokeWidth={ 1.5 } /> } onClick={ () => show_original( selection.sentence_id ) }>Original</Button>
-                { eased[selection.sentence_id] && <Button icon={ <Sprout strokeWidth={ 1.5 } /> } disabled={ rewriting || !!trouble } onClick={ () => rewrite( selection.sentence_id ) }>
+                { eased[selection.sentence_id] && <Button icon={ <Sprout strokeWidth={ 1.5 } /> } disabled={ rewriting } onClick={ () => rewrite( selection.sentence_id ) }>
                     { rewriting ? `Rewriting…` : `My level` }
                 </Button> }
                 { !eased[selection.sentence_id] && easier_level && <Button icon={ <Sprout strokeWidth={ 1.5 } /> } disabled={ rewriting || !!trouble } onClick={ () => rewrite( selection.sentence_id, { at: easier_level.code } ) }>
@@ -622,7 +622,7 @@ export default function ReaderPage() {
             target_language={ language }
             level={ level }
             glossary={ glossary }
-            on_translate_again={ () => translate_again( explained, { fresh: true } ) }
+            on_translate_again={ () => translate_again( explained, { fresh: true, at: eased[explained_id] || level } ) }
             on_close={ () => set_explained_id( null ) }
         /> }
 

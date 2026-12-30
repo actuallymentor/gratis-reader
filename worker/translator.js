@@ -43,6 +43,7 @@ const shared_key = ( ...parts ) => fingerprint( JSON.stringify( [ SHARED_VERSION
 
 /**
  * Each job turns a request body into:
+ *   originals          source text that must never be stored, also not as an answer
  *   keys( model )      fingerprints of what may already be shared, one per item
  *   prompt( missing )  the question for the items that are not
  *   read( content, missing )  the answers, null where the model gave none
@@ -57,6 +58,7 @@ export const translate_job = body => {
 
     return {
         items: sentences,
+        originals: sentences,
         keys: model => Promise.all( sentences.map( sentence => shared_key( `sentence`, model, from, to, at, sentence, context ) ) ),
         prompt: missing => ( {
             system: missing.length > 1 ? build_translation_batch_system_prompt( from, to, at ) : build_translation_system_prompt( from, to, at ),
@@ -82,6 +84,8 @@ export const words_job = body => {
 
     return {
         items: words,
+        // A one-word heading is its own meaning
+        originals: [ original, original.replace( /[^\p{L}\p{N}]+$/u, `` ) ],
         keys: model => Promise.all( words.map( word => shared_key( `word`, model, from, to, word.toLowerCase(), sentence ) ) ),
         prompt: missing => ( {
             ...build_word_batch_prompt( missing, from, to, sentence, original ),

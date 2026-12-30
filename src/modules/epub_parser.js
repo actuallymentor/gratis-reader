@@ -5,7 +5,7 @@ import { split_sentences } from './sentence_splitter.js'
 // v2: image elements carry their path inside the EPUB archive instead of the raw relative src.
 // v3: that path stays URI-encoded; epubjs decodes it once when reading from the archive.
 // v4: sentences end after their closing quote, pictures inside SVG and paragraphs, link targets, section sizes.
-export const PARSER_VERSION = 4
+export const PARSER_VERSION = 5
 
 // Book identity hashes only the archive head, which is enough to tell files apart cheaply
 export const HASH_BYTES = 8192

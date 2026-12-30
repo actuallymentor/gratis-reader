@@ -90,10 +90,12 @@ test.describe( `Sentence splitter`, () => {
         const short_text = `${ clause( `First`, 10 ) }; ${ clause( `second`, 10 ) }`
         expect( split_sentences( short_text ) ).toEqual( [ short_text ] )
 
-        // Over 500 chars without break points: nothing to split on
-        const unbreakable = clause( `Only`, 80 )
-        expect( unbreakable.length ).toBeGreaterThan( 500 )
-        expect( split_sentences( unbreakable ) ).toEqual( [ unbreakable ] )
+        // Over 500 chars without break points: cut between words, and nothing gets lost
+        const unbreakable = clause( `Only`, 400 )
+        const pieces = split_sentences( unbreakable )
+        expect( Math.max( ...pieces.map( piece => piece.length ) ) ).toBeLessThanOrEqual( 500 )
+        expect( pieces.join( ` ` ) ).toBe( unbreakable )
+        expect( split_sentences( `字`.repeat( 1_200 ) ).join( `` ) ).toBe( `字`.repeat( 1_200 ) )
 
     } )
 

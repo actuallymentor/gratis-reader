@@ -3,8 +3,6 @@
 const DEFAULT_URL = `https://openrouter.ai/api/v1`
 // Cloudflare stops a request 30 s after its reader has left; the bill must be booked before that
 const TIMEOUT_MS = 25_000
-// Should an answer ever come without a price, count something rather than nothing
-const UNKNOWN_COST_USD = 0.002
 
 export const DEFAULT_MODEL = `openai/gpt-6-luna`
 // Dollars per million tokens, in and out: only for guessing the bill of an answer that never came
@@ -39,7 +37,7 @@ const reasoning_for = model => /^openai\/gpt-[5-9]/.test( model ) ? { reasoning:
  */
 const cost_of = usage => {
     const provider_bill = usage?.is_byok ? usage.cost_details?.upstream_inference_cost : 0
-    return ( usage?.cost || 0 ) + ( provider_bill || 0 ) || UNKNOWN_COST_USD
+    return ( usage?.cost || 0 ) + ( provider_bill || 0 )
 }
 
 const failure_for = response => {
@@ -100,7 +98,7 @@ export const ask_model = async ( env, { model, system, user, max_tokens, tempera
 
     return {
         content: data.choices?.[0]?.message?.content?.trim() || ``,
-        cost: cost_of( data.usage )
+        cost: cost_of( data.usage ) || guess_cost( { model, system, user } )
     }
 
 }

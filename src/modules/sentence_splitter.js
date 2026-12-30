@@ -101,11 +101,13 @@ export const split_sentences = ( text ) => {
 
     // Safety valve: split any very long sentences (>500 chars) at natural break points
     const MAX_SENTENCE_LEN = 500
+    const LONG_PART_RE = /[^]{1,500}(?=\s|$)|[^]{1,500}/gu
     return sentences.flatMap( sentence => {
         if( sentence.length <= MAX_SENTENCE_LEN ) return [ sentence ]
         // Try splitting on semicolons, colons, or em-dashes
         const parts = sentence.split( /(?<=[;:—])\s+/ ).filter( p => p.trim() )
-        return parts.length > 1 ? parts : [ sentence ]
+        // Some authors write whole pages without a full stop: cut at the last space that fits
+        return parts.flatMap( part => part.length <= MAX_SENTENCE_LEN ? [ part ] : part.match( LONG_PART_RE ).map( piece => piece.trim() ).filter( Boolean ) )
     } )
 
 }

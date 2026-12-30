@@ -125,15 +125,15 @@ export const create_translator = ( { source_language, target_language, level, on
 
     const remember_failure = ( { id }, error ) => {
         const attempts = ( failures.get( id )?.attempts || 0 ) + 1
-        // Trouble with the connection or the service passes; a sentence without an answer stays without one
-        const rest = error && ( !error.status || error.status === 429 || error.status >= 500 ) ? RETRY_DELAYS_MS.at( -1 ) : Infinity
+        // A lost connection comes back, and a busy moment passes. Anything else may cost money each time.
+        const rest = error && ( !error.status || error.status === 429 ) ? RETRY_DELAYS_MS.at( -1 ) : Infinity
         const delay = Math.max( RETRY_DELAYS_MS[attempts - 1] ?? rest, error?.retry_after_ms || 0 )
         failures.set( id, { attempts, retry_at: Date.now() + delay, alone: !error || !!error.status && attempts > 1 } )
     }
 
     const schedule_retry = () => {
         clearTimeout( retry_timer )
-        const next_try = Math.min( ...queue.map( ( { id } ) => failures.get( id )?.retry_at ?? Infinity ) )
+        const next_try = Math.min( ...queue.map( ( { id } ) => in_flight.has( id ) ? Infinity : failures.get( id )?.retry_at ?? Infinity ) )
         if( Number.isFinite( next_try ) ) retry_timer = setTimeout( pump, Math.max( 100, next_try - Date.now() ) )
     }
 

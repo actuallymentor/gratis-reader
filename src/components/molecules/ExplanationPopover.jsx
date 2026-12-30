@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import styled from 'styled-components'
+import { use_service_store } from '../../stores/service_store.js'
 import { RotateCw } from 'lucide-react'
 import { log } from 'mentie'
 import { IconButton } from '../atoms/Button.jsx'
@@ -137,7 +138,8 @@ export default function ExplanationPopover( { sentence, translated = ``, source_
         asking.get( asking_key ).then( answer => closed || set_explanation( answer ) ).catch( failure => {
             if( closed ) return
             log.warn( `Explanation failed:`, failure.message )
-            set_error( `Check your connection, or try again in a moment.` )
+            const { stopped } = use_service_store.getState()
+            set_error( stopped ? `New explanations are paused. Close this window to see why.` : `Check your connection, or try again in a moment.` )
         } )
         return () => {
             closed = true

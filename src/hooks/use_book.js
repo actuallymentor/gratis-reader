@@ -290,7 +290,7 @@ export const use_book = ( book_id, ahead_word_budget = 0 ) => {
     }, [ epub_data, current_chapter, load_chapter_content, chapter_attempt ] )
 
     // Failed chapter loads drop their cache entry, so a retry parses again
-    const retry_chapter = useCallback( () => set_chapter_attempt( attempt => attempt + 1 ), [] )
+    const retry_chapter = useCallback( () => epub_data ? set_chapter_attempt( attempt => attempt + 1 ) : window.location.reload(), [ epub_data ] )
 
     // Parse only enough following chapters to cover the viewport's source-word deficit.
     useEffect( () => {
@@ -353,6 +353,8 @@ export const use_book = ( book_id, ahead_word_budget = 0 ) => {
         await save_book( corrected )
     }, [ book_id, book_meta ] )
 
+    // The file itself could not be read, so there are no chapters at all
+    const is_broken = !loading && !!book_meta && !epub_data
     const is_loaded = loaded_chapter?.epub_data === epub_data && loaded_chapter?.index === current_chapter
 
     return {
@@ -365,8 +367,8 @@ export const use_book = ( book_id, ahead_word_budget = 0 ) => {
         go_to_chapter,
         first_text_chapter,
         loading,
-        chapter_loading: !is_loaded && !chapter_error,
-        chapter_error,
+        chapter_loading: !is_loaded && !chapter_error && !is_broken,
+        chapter_error: is_broken ? `This book could not be opened` : chapter_error,
         retry_chapter,
         resolve_asset,
         // "en-GB" and "en" are the same language to a translator

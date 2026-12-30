@@ -170,6 +170,33 @@ test.describe( `Pages`, () => {
         expect( calls.saved_places.filter( ( { chapter_index } ) => chapter_index === 0 ) ).toEqual( [] )
     } )
 
+    test( `what you read without internet counts, whatever another device read before it`, async ( { page } ) => {
+        await seed_epub( page, numbered_chapters( [ 40, 40 ] ), { place: { chapter_index: 0, language: `Spanish`, level: `a2`, last_read_at: `2026-01-01T00:00:00.000Z`, reader: 7 } } )
+        const calls = await mock_api( page, { ...same, places: [ { book_id: SEEDED_BOOK_ID, chapter_index: 1, percent: 60, language: `Spanish`, level: `a2`, last_read_at: `2026-02-02T00:00:00.000Z` } ] } )
+        await page.addInitScript( () => Object.defineProperty( navigator, `onLine`, { get: () => !!window.__landed } ) )
+        await open_seeded_reader( page )
+        await next( page ).click()
+        await page_is( page, 2 )
+        await settled( page )
+        await page.evaluate( () => {
+            window.__landed = true
+            window.dispatchEvent( new Event( `online` ) )
+        } )
+        await expect.poll( () => calls.saved_places.at( -1 )?.chapter_index, { timeout: 8_000 } ).toBe( 0 )
+        await expect( page.locator( SENTENCE ).first() ).toContainText( `word0x0x0` )
+        await page_is( page, 2 )
+    } )
+
+    test( `a file that is no book says so instead of loading forever`, async ( { page } ) => {
+        await mock_api( page )
+        await page.evaluate( async book_id => {
+            const { get_book, save_book } = await import( `/src/modules/cache.js` )
+            await save_book( { ...await get_book( book_id ), file: new Blob( [ `not a book` ] ) } )
+        }, SEEDED_BOOK_ID )
+        await page.goto( SEEDED_READER_URL )
+        await expect( page.getByText( `This book could not be opened` ) ).toBeVisible( { timeout: 15_000 } )
+    } )
+
     test( `a place read by someone else on this device is never sent under your name`, async ( { page } ) => {
         await seed_epub( page, numbered_chapters( [ 40 ] ), { place: { chapter_index: 0, language: `Spanish`, level: `a2`, reader: 3 } } )
         const calls = await mock_api( page, same )
