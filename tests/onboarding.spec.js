@@ -141,6 +141,22 @@ test.describe( `Onboarding`, () => {
 
     } )
 
+    test( `opening someone else's link while signed in asks first, and Cancel changes nothing`, async ( { page } ) => {
+        const asked = []
+        await page.addInitScript( () => localStorage.setItem( `settings-storage`, JSON.stringify( { version: 3, state: { me: { id: 1, name: `Owner`, is_owner: true } } } ) ) )
+        await page.route( `**/api/**`, route => {
+            if( !route.request().url().endsWith( `/join` ) ) return route.fulfill( { json: { places: [] } } )
+            asked.push( route.request().postDataJSON() )
+            return route.fulfill( { json: { signed_in_as: `Owner` } } )
+        } )
+        await page.goto( `/#invite=some-code-for-another-person` )
+        const dialog = page.getByRole( `alertdialog`, { name: `Open this invitation?` } )
+        await expect( dialog ).toContainText( `You are signed in as Owner.` )
+        await dialog.getByRole( `button`, { name: `Cancel` } ).click()
+        await expect( page ).toHaveURL( /\/library$/ )
+        expect( asked.every( ( { replace } ) => !replace ) ).toBe( true )
+    } )
+
     test( `visitors can try a paragraph: levels, meanings and originals, without asking the server`, async ( { page } ) => {
         const asked = []
         await page.route( `**/api/**`, route => {

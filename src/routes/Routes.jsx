@@ -51,6 +51,7 @@ class ChunkErrorBoundary extends Component {
     }
 }
 import { fetch_me, join } from '../modules/api.js'
+import { use_confirm } from '../components/molecules/ConfirmModal.jsx'
 import { use_settings_store } from '../stores/settings_store.js'
 
 const AuthLoadingContainer = styled.div`
@@ -118,6 +119,7 @@ export default function Routes() {
     const me = use_settings_store( state => state.me )
     const set_me = use_settings_store( state => state.set_me )
     const invitation = invitation_in( hash )
+    const [ confirm_element, confirm ] = use_confirm()
 
     // Refresh what the server knows about this reader. When it can't say, saved books stay open.
     useEffect( () => {
@@ -130,8 +132,20 @@ export default function Routes() {
         if( !invitation ) return
         let cancelled = false
 
-        join( invitation ).then( joined => {
+        const open = async () => {
+            const joined = await join( invitation )
+            if( cancelled || !joined.signed_in_as ) return joined
+            const switches = await confirm( {
+                title: `Open this invitation?`,
+                body: <p>You are signed in as { joined.signed_in_as }. This link is for someone else. If you open it, you read as that person here and need your own link to come back.</p>,
+                confirm_label: `Open it`
+            } )
+            return switches ? join( invitation, { replace: true } ) : null
+        }
+
+        open().then( joined => {
             if( cancelled ) return
+            if( !joined ) return navigate( `/library`, { replace: true } )
             // A second device of the same person already has a library: only the first opening shows the gift
             set_me( joined )
             navigate( joined.start && !me ? `/welcome` : `/library`, { replace: true } )
@@ -146,7 +160,7 @@ export default function Routes() {
         }
     }, [ invitation ] )
 
-    if( invitation ) return <Joining />
+    if( invitation ) return <><Joining />{ confirm_element }</>
 
     const signed_in = page => me ? page : <Navigate to="/" replace />
 

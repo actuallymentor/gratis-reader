@@ -97,7 +97,7 @@ export const use_pages = ( { stage_ref, columns_ref, content_key, start, reflow_
     useLayoutEffect( () => {
         if( !content_key ) return
         place_ref.current = start
-        moving_ref.current = { ...moving_ref.current, target: null, scrolling: false, heading_for: {} }
+        moving_ref.current = { ...moving_ref.current, target: null, scrolling: false, touching: false, heading_for: {} }
         set_measure_count( count => count + 1 )
     // `start` belongs to the chapter that is opening; it never moves an open one
     }, [ content_key ] )
@@ -142,7 +142,7 @@ export const use_pages = ( { stage_ref, columns_ref, content_key, start, reflow_
 
     const go_to = useCallback( target => {
         place_ref.current = target
-        moving_ref.current.target = null
+        Object.assign( moving_ref.current, { target: null, scrolling: false, heading_for: {} } )
         set_measure_count( count => count + 1 )
     }, [] )
 
@@ -175,6 +175,9 @@ export const use_pages = ( { stage_ref, columns_ref, content_key, start, reflow_
         const on_scroll = () => {
             // The screen changed size and the browser moved the pages, not the reader: the measurement that follows puts it right
             if( Math.abs( page_width() - moving_ref.current.width ) > 0.5 ) return
+            const { scrolling, touching, target, restored_left } = moving_ref.current
+            // Our own correction is no movement; treating it as one would let the next translation move the reader
+            if( !scrolling && !touching && target === null && restored_left !== null && Math.abs( stage.scrollLeft - restored_left ) < 2 ) return
             moving_ref.current.scrolling = true
             clearTimeout( settle_timer )
             settle_timer = setTimeout( settle, SETTLE_MS )

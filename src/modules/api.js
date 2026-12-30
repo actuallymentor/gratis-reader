@@ -79,7 +79,8 @@ export const request_explanation = ( { signal, ...body } ) => call_reading( `POS
 // --- Invitations ---
 
 /** Exchanges an invitation code for a signed-in session. @returns {Promise<Object>} { name, is_owner, start, left } */
-export const join = code => call_api( `POST /join`, { body: { code } } )
+/** Answers `{ signed_in_as }` and changes nothing when this browser already belongs to someone else, unless `replace` */
+export const join = ( code, { replace = false } = {} ) => call_api( `POST /join`, { body: { code, replace } } )
 export const fetch_me = () => call_api( `GET /me` )
 export const leave = () => call_api( `POST /leave` )
 

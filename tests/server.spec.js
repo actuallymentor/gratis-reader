@@ -167,6 +167,14 @@ test( `an answer is paid, booked and shared even when the reader scrolls away`, 
     expect( ( await fake() ).requests ).toHaveLength( 0 )
 } )
 
+test( `opening someone else's link asks before it replaces who is signed in`, async () => {
+    const guest = await invite( owner, `Guest` )
+    const asked = await call( `POST /api/join`, { cookie: owner, body: { code: guest.code } } )
+    expect( asked ).toMatchObject( { body: { signed_in_as: `You` } } )
+    expect( asked.cookie ).toBeFalsy()
+    expect( ( await call( `POST /api/join`, { cookie: owner, body: { code: guest.code, replace: true } } ) ).body.name ).toBe( `Guest` )
+} )
+
 test( `text that stays the same in translation is not kept on the server`, async () => {
     await fake( { content: `Paris, 1910.` } )
     const name = { ...page_of_text(), sentences: [ `Paris, 1910.` ] }

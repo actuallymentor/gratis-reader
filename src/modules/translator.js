@@ -119,16 +119,16 @@ export const create_translator = ( { source_language, target_language, level, on
         const first = queue.find( is_ready )
         if( !first ) return null
         // A sentence that failed goes alone: it may be what broke the group
-        if( failures.has( first.id ) ) return [ first ]
-        return queue.filter( sentence => sentence.context === first.context && !failures.has( sentence.id ) && is_ready( sentence ) ).slice( 0, MAX_GROUP )
+        if( failures.get( first.id )?.alone ) return [ first ]
+        return queue.filter( sentence => sentence.context === first.context && !failures.get( sentence.id )?.alone && is_ready( sentence ) ).slice( 0, MAX_GROUP )
     }
 
     const remember_failure = ( { id }, error ) => {
         const attempts = ( failures.get( id )?.attempts || 0 ) + 1
-        // Without an answer it was the connection, and that comes back
-        const rest = error && !error.status ? RETRY_DELAYS_MS.at( -1 ) : Infinity
+        // Trouble with the connection or the service passes; a sentence without an answer stays without one
+        const rest = error && ( !error.status || error.status === 429 || error.status >= 500 ) ? RETRY_DELAYS_MS.at( -1 ) : Infinity
         const delay = Math.max( RETRY_DELAYS_MS[attempts - 1] ?? rest, error?.retry_after_ms || 0 )
-        failures.set( id, { attempts, retry_at: Date.now() + delay } )
+        failures.set( id, { attempts, retry_at: Date.now() + delay, alone: !error || !!error.status && attempts > 1 } )
     }
 
     const schedule_retry = () => {

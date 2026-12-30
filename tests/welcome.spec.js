@@ -60,7 +60,7 @@ test.describe( `Welcome`, () => {
         await start_button( page ).click()
 
         await expect( page.getByText( `Could not load this book` ) ).toBeVisible()
-        expect( ( await saved_state( page ) ).place ).toBeUndefined()
+        expect( ( await saved_state( page ) ).place ).toMatchObject( { chapter_index: 7, language: `French`, level: `a1` } )
     } )
 
     test( `goes to the library when nobody picked a book`, async ( { page } ) => {

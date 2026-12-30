@@ -13,7 +13,7 @@ import { use_translation } from '../../hooks/use_translation.js'
 import { book_percent, chapter_list, current_entry, sentences_in } from '../../modules/chapters.js'
 import { words_of } from '../../modules/glossary.js'
 import { is_same_language } from '../../modules/languages.js'
-import { load_place, newer_elsewhere, save_place } from '../../modules/places.js'
+import { is_unsure, load_place, newer_elsewhere, save_place } from '../../modules/places.js'
 import { LEVELS } from '../../modules/prompts.js'
 import { use_service_store } from '../../stores/service_store.js'
 import { use_settings_store } from '../../stores/settings_store.js'
@@ -333,6 +333,7 @@ export default function ReaderPage() {
         stage_ref,
         all_sentences,
         translations,
+        text_size: `${ font_size } ${ font_family }`,
         on_change: set_reading_window
     } )
 
@@ -365,17 +366,25 @@ export default function ReaderPage() {
     // Back in an app that stayed open: go to where another device got in the meantime
     useEffect( () => {
         if( !is_ready ) return
+        let cancelled = false
         const catch_up = async () => {
             if( document.hidden ) return
             const newer = await newer_elsewhere( book_id )
-            if( !newer ) return
+            if( !newer || cancelled ) return
             spot_ref.current = `reopened`
             set_reading( { language: newer.language || language, level: newer.level || level } )
             if( newer.chapter_index === current_chapter ) go_to( newer )
             else open_at( newer.chapter_index, newer )
         }
+        // The server was too slow, or out of reach, when the book opened
+        if( is_unsure( book_id ) ) catch_up()
         document.addEventListener( `visibilitychange`, catch_up )
-        return () => document.removeEventListener( `visibilitychange`, catch_up )
+        window.addEventListener( `online`, catch_up )
+        return () => {
+            cancelled = true
+            document.removeEventListener( `visibilitychange`, catch_up )
+            window.removeEventListener( `online`, catch_up )
+        }
     }, [ is_ready, book_id, current_chapter, language, level, go_to, open_at ] )
 
     // --- Touching the text ---

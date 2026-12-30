@@ -79,6 +79,8 @@ const mark_words = ( html, words ) => {
 
 }
 
+const asking = new Map()
+
 /**
  * Explains one sentence: the original, its translation with tappable words, and what changed and why.
  * An explanation is saved on this device, so opening it again is instant and free.
@@ -107,7 +109,7 @@ export default function ExplanationPopover( { sentence, translated = ``, source_
     useEffect( () => {
 
         if( !translated ) return
-        const controller = new AbortController()
+        let closed = false
         const key = `explain:${ sentence.id }:${ target_language }:${ level }`
         set_explanation( null )
         set_error( null )
@@ -118,8 +120,9 @@ export default function ExplanationPopover( { sentence, translated = ``, source_
             if( saved?.explains === translated ) return saved.translated
 
             const { explanation: answer } = await request_explanation( {
-                original: sentence.text, translated, source_language, target_language, level, signal: controller.signal
+                original: sentence.text, translated, source_language, target_language, level
             } )
+            // Also when the window has closed: it is paid for, and here the next time
             if( !answer ) throw new Error( `The answer was empty` )
             await save_translation( {
                 key, original: sentence.text, explains: translated, translated: answer, language: target_language, level: `explanation`, created_at: new Date().toISOString()
@@ -127,12 +130,18 @@ export default function ExplanationPopover( { sentence, translated = ``, source_
             return answer
         }
 
-        load().then( answer => controller.signal.aborted || set_explanation( answer ) ).catch( failure => {
-            if( controller.signal.aborted ) return
+        // Closed and opened again before the answer came: wait for the same one
+        const asking_key = `${ key }:${ translated }`
+        if( !asking.has( asking_key ) ) asking.set( asking_key, load().finally( () => asking.delete( asking_key ) ) )
+
+        asking.get( asking_key ).then( answer => closed || set_explanation( answer ) ).catch( failure => {
+            if( closed ) return
             log.warn( `Explanation failed:`, failure.message )
             set_error( `Check your connection, or try again in a moment.` )
         } )
-        return () => controller.abort()
+        return () => {
+            closed = true
+        }
 
     }, [ sentence, translated, source_language, target_language, level, attempt ] )
 

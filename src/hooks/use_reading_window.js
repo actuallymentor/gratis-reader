@@ -10,7 +10,7 @@ const words_in = text => segment_translation_text( text ).filter( segment => seg
  * @param {Object} options - The page on screen, ordered sentences, translations and window state setter
  */
 export const use_reading_window = ( {
-    enabled, content_key, stage_ref, all_sentences, translations, on_change
+    enabled, content_key, stage_ref, all_sentences, translations, text_size, on_change
 } ) => {
 
     // Every translation batch replaces `translations`; only rebuild the sentences whose text changed.
@@ -164,6 +164,6 @@ export const use_reading_window = ( {
         }
     }, [ enabled, content_key, stage_ref, on_change ] )
 
-    useEffect( () => request_scan_ref.current?.(), [ words ] )
+    useEffect( () => request_scan_ref.current?.(), [ words, text_size ] )
 
 }

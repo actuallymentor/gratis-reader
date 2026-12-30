@@ -105,6 +105,8 @@ const reader_routes = {
 
     'GET /api/places': async ( { reader, ledger } ) => ( { places: await ledger.places( reader.id ) } ),
     'PUT /api/places': async ( { reader, ledger, body } ) => {
+        // A tab that was still open while someone else signed in
+        if( body.reader && body.reader !== reader.id ) throw new ServiceError( `bad_request`, 403 )
         await ledger.save_place( reader.id, read_place( body ) )
         return { ok: true }
     }
@@ -142,12 +144,17 @@ const owner_routes = {
 
 const jobs = { 'POST /api/translate': translate_job, 'POST /api/words': words_job, 'POST /api/explain': explain_job }
 
-const join = async ( { body, env, ledger } ) => {
+const join = async ( { request, body, env, ledger } ) => {
     const code = String( body.code || `` ).trim()
     if( !CODE_RE.test( code ) ) throw new ServiceError( `not_invited`, 401 )
 
     const code_hash = await fingerprint( code )
     if( code === env.OWNER_CODE ) await ledger.claim_owner( code_hash )
+
+    // Someone who opens another person's link, to check it for example, must not quietly become that person
+    const current_code = read_code( request )
+    const current = current_code && current_code !== code && !body.replace && await ledger.reader( await fingerprint( current_code ) )
+    if( current ) return Response.json( { signed_in_as: current.name } )
 
     const reader = await ledger.join( code_hash )
     if( !reader ) throw new ServiceError( `not_invited`, 401 )
@@ -167,7 +174,7 @@ const answer = async ( request, env, ctx ) => {
 
     const ledger = env.LEDGER.get( env.LEDGER.idFromName( `main` ) )
     const body = changes_something ? await read_body( request ) : {}
-    if( route === `POST /api/join` ) return join( { body, env, ledger } )
+    if( route === `POST /api/join` ) return join( { request, body, env, ledger } )
     if( route === `POST /api/leave` ) return Response.json( { ok: true }, { headers: { 'Set-Cookie': cookie( ``, 0 ) } } )
 
     const code = read_code( request )

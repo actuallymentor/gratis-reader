@@ -194,8 +194,10 @@ export default function PeoplePage() {
         if( result ) set_new_link( { name, code: result.code } )
     }
 
+    const [ choosing_model, set_choosing_model ] = useState( false )
     const pick_model = async model => {
         const { model: previous } = data
+        set_choosing_model( true )
         set_data( current => ( { ...current, model } ) )
         try {
             await choose_model( model )
@@ -203,6 +205,7 @@ export default function PeoplePage() {
             set_data( current => ( { ...current, model: previous } ) )
             toast.error( `The model was not changed. ${ explain_failure() }` )
         }
+        set_choosing_model( false )
     }
 
     const total = data?.people.reduce( ( sum, { spent } ) => sum + spent, 0 )
@@ -264,7 +267,7 @@ export default function PeoplePage() {
                     <legend>Model for everyone</legend>
                     <Muted>What it costs to translate all of Frankenstein</Muted>
                     { data.models.map( model => <Model key={ model }>
-                        <input type="radio" name="model" checked={ model === data.model } onChange={ () => pick_model( model ) } />
+                        <input type="radio" name="model" checked={ model === data.model } disabled={ choosing_model } onChange={ () => pick_model( model ) } />
                         <span>{ MODEL_INFO[model]?.name || model }</span>
                         { MODEL_INFO[model] && <Muted>about { MODEL_INFO[model].price }</Muted> }
                     </Model> ) }

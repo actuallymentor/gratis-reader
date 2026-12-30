@@ -64,6 +64,7 @@ One Worker (`worker/`) next to the static site, one SQLite Durable Object (`Ledg
 - **Stored**: hashes of invitations, never the invitations; amounts per month; places; translations and meanings under a hash of sentence, languages, level and prompt. A place names a classic by its Gutenberg number, an upload by a number made from the file; the owner's page shows neither.
 - **Not stored**: original text, chapter names, titles of uploaded books, who read which translation, explanations (they quote the original).
 - Only requests from the site itself are accepted.
+- An invitation opened by someone who is already signed in asks before it changes who is reading.
 
 ## On the device
 

@@ -13,8 +13,9 @@ const SHARED_VERSION = 1
 
 // A reader sends one paragraph, at most eight sentences at a time. Anything much larger is not reading.
 const MAX_SENTENCES = 8
-const MAX_SENTENCE_CHARS = 8_000
-const MAX_CONTEXT_CHARS = 12_000
+// The app splits anything over 500 characters
+const MAX_SENTENCE_CHARS = 2_000
+const MAX_CONTEXT_CHARS = 6_000
 const MAX_WORDS = 400
 // Runaway guard only: reasoning models bill their thinking as answer tokens
 const THINKING_TOKENS = 4_000

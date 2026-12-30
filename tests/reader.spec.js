@@ -152,6 +152,24 @@ test.describe( `Pages`, () => {
         await expect( page.locator( SENTENCE ).first() ).toContainText( `word1x0x0` )
     } )
 
+    test( `a slow answer about places still wins from an older place on this device`, async ( { page } ) => {
+        test.slow()
+        await seed_epub( page, numbered_chapters( [ 40, 40 ] ), { place: { chapter_index: 0, language: `Spanish`, level: `a2`, last_read_at: `2026-01-01T00:00:00.000Z`, reader: 7 } } )
+        const calls = await mock_api( page, same )
+        const place = { book_id: SEEDED_BOOK_ID, chapter_index: 1, percent: 60, language: `Spanish`, level: `a2`, last_read_at: `2026-02-02T00:00:00.000Z` }
+        let slow = true
+        await page.route( `**/api/places`, async route => {
+            if( route.request().method() !== `GET` ) return route.fallback()
+            if( slow ) await new Promise( resolve => setTimeout( resolve, 7_000 ) )
+            slow = false
+            await route.fulfill( { json: { places: [ place ] } } ).catch( () => {} )
+        } )
+        await open_seeded_reader( page )
+        await next( page ).click()
+        await expect( page.locator( SENTENCE ).first() ).toContainText( `word1x0x0`, { timeout: 12_000 } )
+        expect( calls.saved_places.filter( ( { chapter_index } ) => chapter_index === 0 ) ).toEqual( [] )
+    } )
+
     test( `a place read by someone else on this device is never sent under your name`, async ( { page } ) => {
         await seed_epub( page, numbered_chapters( [ 40 ] ), { place: { chapter_index: 0, language: `Spanish`, level: `a2`, reader: 3 } } )
         const calls = await mock_api( page, same )

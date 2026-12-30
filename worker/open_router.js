@@ -7,7 +7,20 @@ const TIMEOUT_MS = 25_000
 const UNKNOWN_COST_USD = 0.002
 
 export const DEFAULT_MODEL = `openai/gpt-6-luna`
-export const MODELS = [ DEFAULT_MODEL, `google/gemini-3.8-flash`, `anthropic/claude-sonnet-5.6` ]
+// Dollars per million tokens, in and out: only for guessing the bill of an answer that never came
+const PRICES = {
+    [DEFAULT_MODEL]: [ 0.1, 0.5 ],
+    'google/gemini-3.8-flash': [ 0.825, 4.125 ],
+    'anthropic/claude-sonnet-5.6': [ 2, 10 ]
+}
+export const MODELS = Object.keys( PRICES )
+
+// A broken-off request may still be billed in full. Guessing a little high keeps the monthly limit honest.
+const guess_cost = ( { model, system, user } ) => {
+    const [ price_in, price_out ] = PRICES[model]
+    const [ tokens_in, tokens_out ] = [ ( system.length + user.length ) / 3, user.length / 2 + 1_000 ]
+    return ( tokens_in * price_in + tokens_out * price_out ) / 1_000_000
+}
 
 /** A failure the reader app understands: `code` is sent to the browser, never the upstream text */
 export class ServiceError extends Error {
@@ -73,7 +86,7 @@ export const ask_model = async ( env, { model, system, user, max_tokens, tempera
         } ),
         signal: AbortSignal.timeout( TIMEOUT_MS )
     } ).catch( () => {
-        throw Object.assign( new ServiceError( `translator_down`, 502 ), { cost: UNKNOWN_COST_USD } )
+        throw Object.assign( new ServiceError( `translator_down`, 502 ), { cost: guess_cost( { model, system, user } ) } )
     } )
 
     // A moderated model refuses a violent or sexual sentence with 403 too: no answer for that one, and reading goes on
@@ -82,7 +95,7 @@ export const ask_model = async ( env, { model, system, user, max_tokens, tempera
     if( !response.ok ) throw failure_for( response )
 
     const data = await response.json().catch( () => {
-        throw Object.assign( new ServiceError( `translator_down`, 502 ), { cost: UNKNOWN_COST_USD } )
+        throw Object.assign( new ServiceError( `translator_down`, 502 ), { cost: guess_cost( { model, system, user } ) } )
     } )
 
     return {
