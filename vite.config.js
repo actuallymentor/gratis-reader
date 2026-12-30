@@ -48,7 +48,7 @@ export default defineConfig( {
             workbox: {
                 // Fonts are subset per script and content-hashed; cache the ones a reader uses instead of precaching all
                 globPatterns: [ `**/*.{js,css,html}` ],
-                navigateFallbackDenylist: [ /^\/gutenberg_epubs\// ],
+                navigateFallbackDenylist: [ /^\/gutenberg_epubs\//, /^\/api\// ],
                 runtimeCaching: [
                     {
                         urlPattern: ( { url } ) => url.pathname.endsWith( `.woff2` ),
@@ -68,7 +68,12 @@ export default defineConfig( {
         } )
     ],
 
-    server: { port: 5173 },
+    server: {
+        port: 5173,
+        // `npm run server` runs the Worker next to the dev server. It compares the browser's address with
+        // its own, so the host name has to pass through unchanged.
+        proxy: { '/api': { target: process.env.API_URL || `http://localhost:8787`, changeOrigin: false } }
+    },
 
     define: {
         'process.env': {},

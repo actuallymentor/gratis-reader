@@ -2,7 +2,7 @@
 
 const DEFAULT_URL = `https://openrouter.ai/api/v1`
 const TIMEOUT_MS = 60_000
-// A billed answer always reports its cost. Should that ever go missing, count something rather than nothing.
+// Should an answer ever come without a price, count something rather than nothing
 const UNKNOWN_COST_USD = 0.002
 
 export const DEFAULT_MODEL = `openai/gpt-6-luna`
@@ -18,6 +18,15 @@ export class ServiceError extends Error {
 
 // OpenAI's GPT-5+ models think by default and bill it. For translation, low effort scored best and costs half.
 const reasoning_for = model => /^openai\/gpt-[5-9]/.test( model ) ? { reasoning: { effort: `low` } } : {}
+
+/**
+ * What an answer really cost. With an own provider key linked to the OpenRouter account ("BYOK"),
+ * OpenRouter charges nothing itself: the provider's bill is in the cost details.
+ */
+const cost_of = usage => {
+    const provider_bill = usage?.is_byok ? usage.cost_details?.upstream_inference_cost : 0
+    return ( usage?.cost || 0 ) + ( provider_bill || 0 ) || UNKNOWN_COST_USD
+}
 
 const failure_for = response => {
     const { status } = response
@@ -74,7 +83,7 @@ export const ask_model = async ( env, { model, system, user, max_tokens, tempera
 
     return {
         content: data.choices?.[0]?.message?.content?.trim() || ``,
-        cost: data.usage?.cost ?? UNKNOWN_COST_USD
+        cost: cost_of( data.usage )
     }
 
 }

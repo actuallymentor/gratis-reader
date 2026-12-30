@@ -70,12 +70,13 @@ const run_job = async ( { code_hash, body, env, ctx, ledger }, job ) => {
 // --- Routes ---
 
 const PLACE_ID_RE = /^book_[\w-]{1,80}$/
-const read_place = ( { book_id, last_read_at, chapter_index, sentence_id, sentence_part, percent, language, level } ) => {
-    const valid = PLACE_ID_RE.test( book_id ) && !Number.isNaN( Date.parse( last_read_at ) ) && Number.isInteger( chapter_index )
+const read_place = ( { book_id, last_read_at, chapter_index, chapter_label, sentence_id, sentence_part, percent, language, level } ) => {
+    // An invited reader has a language and level before they have a chapter
+    const valid = PLACE_ID_RE.test( book_id ) && !Number.isNaN( Date.parse( last_read_at ) ) && ( chapter_index === null || Number.isInteger( chapter_index ) )
     if( !valid ) throw new ServiceError( `bad_request`, 400 )
     // A device with a wrong clock must not hold on to a place forever
     const read_at = new Date( Math.min( Date.parse( last_read_at ), Date.now() ) ).toISOString()
-    const place = { book_id, last_read_at: read_at, chapter_index, sentence_id, sentence_part, percent, language, level }
+    const place = { book_id, last_read_at: read_at, chapter_index, chapter_label: chapter_label?.slice( 0, 200 ), sentence_id, sentence_part, percent, language, level }
     if( JSON.stringify( place ).length > 1_000 ) throw new ServiceError( `bad_request`, 400 )
     return place
 }

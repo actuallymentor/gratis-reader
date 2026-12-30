@@ -252,9 +252,9 @@ export const get_translation = async ( cache_key ) => {
 /**
  * Gets many cached translations in one read transaction
  * @param {string[]} cache_keys
- * @returns {Promise<Object>} cache_key → translated text, misses omitted
+ * @returns {Promise<Object>} cache_key → full record, misses omitted
  */
-export const get_translations = async ( cache_keys ) => {
+export const get_translation_records = async ( cache_keys ) => {
     if( !cache_keys.length ) return {}
     const db = await open_db()
     return new Promise( ( resolve, reject ) => {
@@ -266,12 +266,33 @@ export const get_translations = async ( cache_keys ) => {
         cache_keys.forEach( cache_key => {
             const request = store.get( cache_key )
             request.onsuccess = () => {
-                if( request.result?.translated ) found[cache_key] = request.result.translated
+                if( request.result?.translated ) found[cache_key] = request.result
                 if( --remaining === 0 ) resolve( found )
             }
             request.onerror = () => reject( request.error )
         } )
         tx.onerror = () => reject( tx.error )
+    } )
+}
+
+/** Like get_translation_records, with only the translated texts */
+export const get_translations = async ( cache_keys ) => {
+    const records = await get_translation_records( cache_keys )
+    return Object.fromEntries( Object.entries( records ).map( ( [ key, { translated } ] ) => [ key, translated ] ) )
+}
+
+/**
+ * Every saved translation of one paragraph, whatever the sentence numbers were at the time
+ * @param {string} paragraph_id - `${ book_hash }:${ chapter }:${ paragraph }`
+ * @returns {Promise<Object[]>} Full records
+ */
+export const get_paragraph_translations = async ( paragraph_id ) => {
+    const db = await open_db()
+    return new Promise( ( resolve, reject ) => {
+        const range = IDBKeyRange.bound( `${ paragraph_id }:`, `${ paragraph_id }:\uffff` )
+        const request = db.transaction( `translations`, `readonly` ).objectStore( `translations` ).getAll( range )
+        request.onsuccess = () => resolve( request.result )
+        request.onerror = () => reject( request.error )
     } )
 }
 
@@ -305,9 +326,19 @@ export const clear_translations = async () => {
 
 // --- Reading progress operations ---
 
+/** @returns {Promise<Object[]>} The saved place of every book on this device */
+export const get_all_progress = async () => {
+    const db = await open_db()
+    return new Promise( ( resolve, reject ) => {
+        const request = db.transaction( `progress`, `readonly` ).objectStore( `progress` ).getAll()
+        request.onsuccess = () => resolve( request.result )
+        request.onerror = () => reject( request.error )
+    } )
+}
+
 /**
  * Saves reading progress for a book
- * @param {Object} progress - { book_id, chapter_index, scroll_position, last_read_at }
+ * @param {Object} progress - A place, see src/modules/places.js
  */
 export const save_progress = async ( progress ) => {
     const db = await open_db()
@@ -331,47 +362,5 @@ export const get_progress = async ( book_id ) => {
         const request = tx.objectStore( `progress` ).get( book_id )
         request.onsuccess = () => resolve( request.result )
         request.onerror = () => reject( request.error )
-    } )
-}
-
-// --- Token usage operations ---
-
-/**
- * Gets cumulative token usage for a book
- * @param {string} book_id
- * @returns {Promise<{ book_id: string, prompt_tokens: number, completion_tokens: number }|undefined>}
- */
-export const get_token_usage = async ( book_id ) => {
-    const db = await open_db()
-    return new Promise( ( resolve, reject ) => {
-        const tx = db.transaction( `token_usage`, `readonly` )
-        const request = tx.objectStore( `token_usage` ).get( book_id )
-        request.onsuccess = () => resolve( request.result )
-        request.onerror = () => reject( request.error )
-    } )
-}
-
-/**
- * Adds token usage to a book's cumulative total (read-modify-write)
- * @param {string} book_id
- * @param {number} prompt_tokens - Tokens to add to prompt total
- * @param {number} completion_tokens - Tokens to add to completion total
- */
-export const add_token_usage = async ( book_id, prompt_tokens, completion_tokens ) => {
-    const db = await open_db()
-    return new Promise( ( resolve, reject ) => {
-        const tx = db.transaction( `token_usage`, `readwrite` )
-        const store = tx.objectStore( `token_usage` )
-        const request = store.get( book_id )
-
-        request.onsuccess = () => {
-            const existing = request.result || { book_id, prompt_tokens: 0, completion_tokens: 0 }
-            existing.prompt_tokens += prompt_tokens
-            existing.completion_tokens += completion_tokens
-            store.put( existing )
-        }
-
-        tx.oncomplete = () => resolve()
-        tx.onerror = () => reject( tx.error )
     } )
 }

@@ -1,127 +1,89 @@
-import { memo, useId, useRef } from 'react'
+import { memo } from 'react'
 import styled from 'styled-components'
-import Skeleton from '../atoms/Skeleton.jsx'
-import ReaderWordTooltip from './ReaderWordTooltip.jsx'
 import { segment_translation_text } from '../../modules/translation_alignment.js'
-
-const lookup_unavailable = `Translation unavailable`
 
 // Words are plain spans styled from the sentence: a styled-component instance per
 // word costs a hook call and class resolution for thousands of words per chapter.
-const SentenceSpan = styled.span`
-    position: relative;
+const Text = styled.span`
+
+    transition: opacity 200ms ease;
+
+    /* Not ready yet: the original shows through until its translation arrives */
+    &[data-pale] { color: var(--text-muted); opacity: 0.55; }
+
+    &[data-showing-original] {
+        border-radius: 3px;
+        background: var(--accent-light);
+        box-shadow: 0 0 0 3px var(--accent-light);
+        box-decoration-break: clone;
+        -webkit-box-decoration-break: clone;
+        cursor: pointer;
+    }
 
     & [data-translation-word-index] {
-        position: relative;
         border-radius: 2px;
-        color: inherit;
         cursor: pointer;
-        scroll-margin-bottom: calc(var(--reader-dock-height, 0px) + var(--space-m));
-        text-decoration-line: none;
         text-decoration-thickness: 2px;
         text-underline-offset: 0.15em;
         touch-action: manipulation;
     }
 
-    & [data-translation-word-index][aria-pressed="true"] {
-        text-decoration-line: underline;
+    & [data-translation-word-index][aria-expanded="true"] { text-decoration-line: underline; }
+
+    /* Holding a finger on the text belongs to the app, not to the phone's own text selection */
+    @media (hover: none) {
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
     }
 
-    & [data-translation-word-index]:focus-visible {
-        outline: 2px solid currentColor;
-        outline-offset: 2px;
-    }
+    @media (prefers-reduced-motion: reduce) { transition: none; }
 `
 
-const ACTIVATION_KEYS = [ `Enter`, ` `, `Spacebar` ]
-
 /**
- * Renders one translated fragment as individually selectable words.
+ * One sentence of the book: its translation as tappable words, or the original.
+ * Taps are handled once for the whole page, see use_sentence_gestures.
  * @param {Object} props
- * @param {string} props.sentence_id - Stable translation-fragment identifier
- * @param {string} props.original - Original source text
- * @param {string} [props.translated] - Adapted target-language text
- * @param {number|null} [props.selected_word_index] - Selected target token index
- * @param {Object} [props.word_lookup] - Lookup state for the selected target word
- * @param {Function} [props.on_select_word] - Receives the selected fragment and word
+ * @param {string} props.sentence_id
+ * @param {string} props.original
+ * @param {string} [props.translated] - Missing while it is being translated
+ * @param {boolean} [props.showing_original] - The reader asked to see the original of this sentence
+ * @param {boolean} [props.waiting] - A translation is on its way
+ * @param {number|null} [props.selected_word_index]
  * @returns {JSX.Element}
  */
-function Sentence( {
-    sentence_id,
-    original,
-    translated,
-    selected_word_index = null,
-    word_lookup,
-    on_select_word
-} ) {
+function Sentence( { sentence_id, original, translated, showing_original = false, waiting = false, selected_word_index = null } ) {
 
-    const tooltip_id = useId()
-    const selected_word_ref = useRef( null )
+    const is_original = showing_original || !translated
 
-    if( !original ) return <Skeleton width="80%" height="1.2em" />
-    if( !translated ) return <SentenceSpan data-sentence-id={ sentence_id }>
-        { segment_translation_text( original ).map( ( segment, index ) => segment.is_word
-            ? <span key={ index } data-reading-word={ segment.text } data-reading-word-index={ segment.word_index }>{ segment.text }</span>
-            : segment.text ) }
-    </SentenceSpan>
-
-    const segments = segment_translation_text( translated )
-
-    // One delegated handler per sentence instead of two closures per word.
-    const activate_word = ( e ) => {
-        if( !on_select_word ) return
-        if( e.type === `keydown` && !ACTIVATION_KEYS.includes( e.key ) ) return
-
-        const element = e.target.closest( `[data-translation-word-index]` )
-        if( !element || !e.currentTarget.contains( element ) ) return
-
-        e.preventDefault()
-        e.stopPropagation()
-
-        on_select_word( {
-            sentence_id,
-            word_index: Number( element.dataset.translationWordIndex ),
-            word: element.dataset.translationWord,
-            element
-        } )
-    }
-
-    const tooltip_content = word_lookup?.content
-        || ( !word_lookup?.can_lookup || word_lookup?.error ? lookup_unavailable : `...` )
-
-    const rendered_segments = segments.map( ( segment, index ) => {
-        if( !segment.is_word ) return segment.text
-
-        const selected = segment.word_index === selected_word_index
-
+    // Words keep their number in either language: it is how the page knows what is on screen
+    const words = segment_translation_text( is_original ? original : translated ).map( ( { is_word, text, word_index }, index ) => {
+        if( !is_word ) return text
+        const position = { 'data-reading-word': text, 'data-reading-word-index': word_index }
+        if( is_original ) return <span key={ index } { ...position }>{ text }</span>
         return <span
-            key={ `${ index }-${ segment.word_index }` }
-            ref={ selected ? selected_word_ref : null }
+            key={ index }
             role="button"
             tabIndex={ 0 }
-            aria-pressed={ selected }
-            aria-describedby={ selected ? tooltip_id : undefined }
-            aria-label={ `Translate ${ segment.text } and show its word-by-word translation` }
-            data-reading-word={ segment.text }
-            data-reading-word-index={ segment.word_index }
-            data-translation-word={ segment.text }
-            data-translation-word-index={ segment.word_index }
-        >
-            { segment.text }
-        </span>
+            aria-expanded={ word_index === selected_word_index }
+            aria-label={ `${ text }, show meaning` }
+            data-translation-word={ text }
+            data-translation-word-index={ word_index }
+            { ...position }
+        >{ text }</span>
     } )
 
-    return <SentenceSpan data-sentence-id={ sentence_id } onClick={ activate_word } onKeyDown={ activate_word }>
-        { rendered_segments }
-        { selected_word_index !== null && <ReaderWordTooltip
-            anchor_ref={ selected_word_ref }
-            anchor_key={ selected_word_index }
-            id={ tooltip_id }
-            content={ word_lookup?.loading ? `...` : tooltip_content }
-        /> }
-    </SentenceSpan>
+    if( translated && showing_original ) return <Text
+        data-sentence-id={ sentence_id }
+        data-showing-original
+        role="button"
+        tabIndex={ 0 }
+        aria-label={ `Original: ${ original }. Show the translation.` }
+    >{ words }</Text>
+
+    return <Text data-sentence-id={ sentence_id } data-pale={ !translated && waiting ? `` : undefined }>{ words }</Text>
 
 }
 
-// Turbo cache updates must not rebuild every word span in the chapter.
+// A chapter holds hundreds of sentences; only the ones that change may render again
 export default memo( Sentence )

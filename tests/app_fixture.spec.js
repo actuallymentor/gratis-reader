@@ -4,26 +4,25 @@ import {
     SEEDED_BOOK_ID,
     SEEDED_READER_URL
 } from './helpers/app_fixture.js'
-import { mock_openrouter } from './helpers/setup.js'
+import { mock_api } from './helpers/api_mock.js'
 
 test.describe( `isolated app fixture`, () => {
 
     test.describe( `empty state`, () => {
         test.use( { app_state: `empty` } )
 
-        test( `opens onboarding without an API key`, async ( { page } ) => {
+        test( `asks for an invitation when nobody is signed in`, async ( { page } ) => {
             await page.goto( `/` )
-            await expect( page.locator( `input[type="password"]` ) ).toBeVisible()
+            await expect( page.getByPlaceholder( `Paste your link or code` ) ).toBeVisible()
         } )
     } )
 
     test.describe( `authenticated state`, () => {
         test.use( { app_state: `authenticated` } )
 
-        test( `opens an empty library with an API key`, async ( { page } ) => {
+        test( `opens the library for someone who is signed in`, async ( { page } ) => {
             await page.goto( `/library` )
-            await expect( page.getByText( `Your library is empty` ) )
-                .toBeVisible( { timeout: 15_000 } )
+            await expect( page.getByRole( `button`, { name: `Settings` } ) ).toBeVisible( { timeout: 15_000 } )
         } )
     } )
 
@@ -67,7 +66,7 @@ test.describe( `isolated app fixture`, () => {
 
         test( `shows first-open language selection`, async ( { page } ) => {
             await page.goto( SEEDED_READER_URL )
-            await expect( page.getByRole( `button`, { name: `Start Reading` } ) ).toBeVisible( { timeout: 15_000 } )
+            await expect( page.getByRole( `button`, { name: `Start reading` } ) ).toBeVisible( { timeout: 15_000 } )
         } )
     } )
 
@@ -75,11 +74,11 @@ test.describe( `isolated app fixture`, () => {
         test.use( { app_state: `reader` } )
 
         test( `opens parsed reader content without first-open selection`, async ( { page } ) => {
-            await mock_openrouter( page )
+            await mock_api( page )
             await page.goto( SEEDED_READER_URL )
             await expect( page.locator( `span[data-sentence-id]` ).first() )
                 .toBeVisible( { timeout: 10_000 } )
-            await expect( page.getByRole( `button`, { name: `Start Reading` } ) ).not.toBeVisible()
+            await expect( page.getByRole( `button`, { name: `Start reading` } ) ).not.toBeVisible()
         } )
     } )
 

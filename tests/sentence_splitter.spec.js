@@ -55,6 +55,18 @@ test.describe( `Sentence splitter`, () => {
         expect( result.join( ` ` ) ).toBe( text )
     } )
 
+    test( `a closing quote ends the sentence it belongs to`, () => {
+        expect( split_sentences( `“Wait!” She ran. He hid.` ) ).toEqual( [ `“Wait!”`, `She ran.`, `He hid.` ] )
+        expect( split_sentences( `"Who is it?" Émile asked. Nobody spoke.` ) ).toEqual( [ `"Who is it?"`, `Émile asked.`, `Nobody spoke.` ] )
+        // What follows in lower case is still the same sentence
+        expect( split_sentences( `“Wait!” she said. “Why?” he asked.` ) ).toEqual( [ `“Wait!” she said.`, `“Why?” he asked.` ] )
+    } )
+
+    test( `"no" is a word, not an abbreviation`, () => {
+        expect( split_sentences( `He said no. She turned away.` ) ).toEqual( [ `He said no.`, `She turned away.` ] )
+        expect( split_sentences( `See No. 5 for details.` ) ).toEqual( [ `See No. 5 for details.` ] )
+    } )
+
     // --- Safety valve for very long sentences (BW68) ---
 
     test( `splits sentences over 500 chars at semicolons, colons and em-dashes`, () => {

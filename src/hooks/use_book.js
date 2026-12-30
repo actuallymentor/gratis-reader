@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { log } from 'mentie'
 import {
     get_book, save_book, delete_book,
@@ -26,20 +26,19 @@ const count_source_words = content => {
  * EPUB archive is only opened for chapters that were never parsed before.
  * @param {string} book_id
  * @param {number} ahead_word_budget - Source words needed beyond the current chapter
- * @returns {{ book_meta, chapters, current_chapter, current_chapter_content, go_to_chapter, next_chapter, prev_chapter, progress, loading, book_hash }}
+ * @returns {{ book_meta, chapters, spine, current_chapter, current_chapter_content, go_to_chapter, first_text_chapter, loading }}
  */
 export const use_book = ( book_id, ahead_word_budget = 0 ) => {
 
     const [ book_meta, set_book_meta ] = useState( null )
     const [ epub_data, set_epub_data ] = useState( null )
     const [ current_chapter, set_current_chapter ] = useState( 0 )
-    const [ current_chapter_content, set_current_chapter_content ] = useState( null )
+    // The chapter number travels with its content, so an old page never passes for the new chapter
+    const [ loaded_chapter, set_loaded_chapter ] = useState( null )
     const [ ahead_content, set_ahead_content ] = useState( null )
     const [ loading, set_loading ] = useState( true )
-    const [ chapter_loading, set_chapter_loading ] = useState( false )
     const [ chapter_error, set_chapter_error ] = useState( null )
     const [ chapter_attempt, set_chapter_attempt ] = useState( 0 )
-    const book_hash_ref = useRef( null )
 
     // Share pending/resolved parses across navigation and changing viewport budgets.
     const chapter_cache = useMemo( () => new Map(), [ epub_data ] )
@@ -148,7 +147,6 @@ export const use_book = ( book_id, ahead_word_budget = 0 ) => {
                 const index_matches_file = index?.parser_version === PARSER_VERSION
                     && index.book_hash === file_hash && index.file_size === book_record.file.size
                 if( index_matches_file ) {
-                    book_hash_ref.current = index.book_hash
                     set_epub_data( { ...book_index_from( index ), book_hash: index.book_hash, open_book: lazy_opener( book_record ) } )
                     set_loading( false )
                     log.info( `Book restored:`, index.metadata?.title, `with`, index.spine.length, `spine items` )
@@ -230,7 +228,6 @@ export const use_book = ( book_id, ahead_word_budget = 0 ) => {
                 if( index && index.book_hash === book_hash ) await delete_chapters( book_hash ).catch( () => {} )
                 if( cancelled ) return
 
-                book_hash_ref.current = book_hash
                 const structure = book_index_from( parsed )
                 save_book_index( { book_id, book_hash, file_size: book_record.file.size, parser_version: PARSER_VERSION, ...structure } )
                     .catch( error => log.debug( `Could not cache book structure:`, error.message ) )
@@ -267,27 +264,21 @@ export const use_book = ( book_id, ahead_word_budget = 0 ) => {
 
         const load_chapter = async () => {
             try {
-                set_chapter_loading( true )
                 set_chapter_error( null )
                 const spine_item = epub_data.spine[current_chapter]
                 if( !spine_item ) {
-                    set_chapter_loading( false )
-                    set_chapter_error( `Chapter not found in book spine` )
+                    set_chapter_error( `This part is missing from the book` )
                     return
                 }
 
                 const content = await load_chapter_content( current_chapter )
                 if( cancelled ) return
 
-                set_current_chapter_content( content )
-                set_chapter_loading( false )
+                set_loaded_chapter( { epub_data, index: current_chapter, content } )
 
             } catch ( error ) {
                 log.error( `Failed to load chapter ${ current_chapter }:`, error )
-                if( !cancelled ) {
-                    set_chapter_error( `Failed to load chapter: ${ error.message }` )
-                    set_chapter_loading( false )
-                }
+                if( !cancelled ) set_chapter_error( `This part could not be read` )
             }
         }
 
@@ -344,41 +335,41 @@ export const use_book = ( book_id, ahead_word_budget = 0 ) => {
         }
     }, [ epub_data ] )
 
-    const next_chapter = useCallback( () => {
-        if( epub_data && current_chapter < epub_data.spine.length - 1 ) {
-            set_current_chapter( prev => prev + 1 )
+    // Many books open on a cover or an empty page: a first reading starts where the text does
+    const first_text_chapter = useCallback( async () => {
+        for( let index = 0; index < epub_data.spine.length; index++ ) {
+            const content = await load_chapter_content( index ).catch( () => null )
+            if( content && count_source_words( content ) ) return index
         }
-    }, [ epub_data, current_chapter ] )
+        return 0
+    }, [ epub_data, load_chapter_content ] )
 
-    const prev_chapter = useCallback( () => {
-        if( current_chapter > 0 ) {
-            set_current_chapter( prev => prev - 1 )
-        }
-    }, [ current_chapter ] )
+    // A reader's correction wins over what the file says about itself
+    const update_source_language = useCallback( async source_language => {
+        const corrected = { ...book_meta, source_language }
+        set_book_meta( corrected )
+        await save_book( corrected )
+    }, [ book_meta ] )
 
-    // Progress as percentage (guard against empty spine)
-    const progress = epub_data?.spine?.length
-        ? Math.round(  ( current_chapter + 1 ) / epub_data.spine.length  * 100 )
-        : 0
+    const is_loaded = loaded_chapter?.epub_data === epub_data && loaded_chapter?.index === current_chapter
 
     return {
         book_meta,
-        chapters: epub_data?.toc || [],
-        spine: epub_data?.spine || [],
+        chapters: epub_data?.toc || EMPTY_CHAPTERS,
+        spine: epub_data?.spine || EMPTY_CHAPTERS,
         current_chapter,
-        current_chapter_content,
+        current_chapter_content: is_loaded ? loaded_chapter.content : null,
         ahead_chapters_content,
         go_to_chapter,
-        next_chapter,
-        prev_chapter,
-        progress,
+        first_text_chapter,
         loading,
-        chapter_loading,
+        chapter_loading: !is_loaded && !chapter_error,
         chapter_error,
         retry_chapter,
         resolve_asset,
-        book_hash: book_hash_ref.current,
-        source_language: epub_data?.metadata?.language || `en`
+        // "en-GB" and "en" are the same language to a translator
+        source_language: book_meta?.source_language || epub_data?.metadata?.language?.split( `-` )[0] || `en`,
+        update_source_language
     }
 
 }

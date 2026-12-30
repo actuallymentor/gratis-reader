@@ -9,7 +9,6 @@
  *   explanation     — the Explain action
  *   unknown
  */
-export const CHAT_URL = `**/openrouter.ai/api/v1/chat/completions`
 
 /**
  * Classifies a chat request body.
@@ -50,35 +49,13 @@ export const parse_chat_request = ( body ) => {
 }
 
 /**
- * Builds an OpenRouter-shaped response body.
- * @param {string|Object} answer - Plain content, or `{ translations: [] }` / `{ glosses: [] }` for batch kinds
- * @param {Object} [usage]
- * @returns {string} JSON body
- */
-export const chat_response_body = ( answer, usage = { prompt_tokens: 25, completion_tokens: 15, total_tokens: 40 } ) => JSON.stringify( {
-    choices: [ { message: { content: typeof answer === `string` ? answer : JSON.stringify( answer ) } } ],
-    usage
-} )
-
-/**
- * Fulfils a route with an OpenRouter-shaped success.
- * @param {import('@playwright/test').Route} route
- * @param {string|Object} answer - See chat_response_body
- * @param {Object} [usage]
- */
-export const fulfil_chat = ( route, answer, usage ) => route.fulfill( {
-    contentType: `application/json`,
-    body: chat_response_body( answer, usage )
-} )
-
-/**
  * Answers any request kind with per-item results from the given functions.
  * @param {Object} request - Result of parse_chat_request
  * @param {Object} answers
  * @param {Function} [answers.sentence] - sentence text → translated text
  * @param {Function} [answers.word] - ( word, sentence ) → gloss
  * @param {Function} [answers.explanation] - () → explanation text
- * @returns {string|Object} Something chat_response_body accepts
+ * @returns {string|Object} Plain content, or `{ translations }` / `{ glosses }` for batches
  */
 export const answer_request = ( request, {
     sentence = text => `[TRANSLATED] ${ text }`,

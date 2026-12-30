@@ -4,15 +4,16 @@ const ABBREVIATIONS = new Set( [
     `st`, `ave`, `blvd`, `dept`, `est`, `vol`,
     `inc`, `ltd`, `co`, `corp`, `vs`, `etc`,
     `approx`, `div`, `govt`,
-    `e.g`, `i.e`, `cf`, `al`, `fig`, `no`
+    `e.g`, `i.e`, `cf`, `al`, `fig`
 ] )
 
 const QUOTE_CHARS = `"'“”‘’`
 
 // Sticky regexes read ahead in place instead of slicing the remaining text per terminal.
-const NEXT_WORD_RE = /\s+(\S)/y
+// Closing quotes and brackets still belong to the sentence that ends: “Wait!” She ran.
+const NEXT_WORD_RE = /(["'”’»)\]]*)\s+(\S)/y
 const REMAINING_TEXT_RE = /\s*\S/y
-const QUOTE_THEN_UPPER_RE = new RegExp( `\\s+[${ QUOTE_CHARS }]\\s*[A-Z]`, `y` )
+const QUOTE_THEN_UPPER_RE = new RegExp( `["'”’»)\\]]*\\s+[${ QUOTE_CHARS }]\\s*\\p{Lu}`, `yu` )
 const INITIAL_RE = /^[a-z](\.[a-z])*$/i
 const DIGIT_RE = /\d/
 const WHITESPACE_RE = /\s/
@@ -70,7 +71,7 @@ export const split_sentences = ( text ) => {
         const next_word = match_at( NEXT_WORD_RE, text, i + 1 )
         if( !next_word ) continue
 
-        const [ , next_char ] = next_word
+        const [ , closers, next_char ] = next_word
         const has_case = next_char.toUpperCase() !== next_char.toLowerCase()
         // Latin letters: must be uppercase. Non-ASCII caseless chars (CJK, Arabic, etc.): always valid sentence starters.
         const is_uppercase = has_case ? next_char === next_char.toUpperCase() : next_char.charCodeAt( 0 ) > 127
@@ -91,7 +92,7 @@ export const split_sentences = ( text ) => {
         const quote_then_upper = !!match_at( QUOTE_THEN_UPPER_RE, text, i + 1 )
         const effective_uppercase = is_uppercase || quote_then_upper
 
-        if( !is_abbreviation && !is_initial && !is_decimal && !is_ellipsis && effective_uppercase ) push_sentence( i + 1 )
+        if( !is_abbreviation && !is_initial && !is_decimal && !is_ellipsis && effective_uppercase ) push_sentence( i + 1 + closers.length )
 
     }
 

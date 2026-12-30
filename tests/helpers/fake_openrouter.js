@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { parse_chat_request, answer_request } from './openrouter_mock.js'
 
 const PORT = Number( process.env.FAKE_OPENROUTER_PORT || 8788 )
-const state = { requests: [], cost: 0.01, status: 200, delay_ms: 0, content: null }
+const state = { requests: [], cost: 0.01, status: 200, delay_ms: 0, content: null, usage: null }
 
 const read_json = async request => {
     const chunks = []
@@ -30,7 +30,7 @@ createServer( async ( request, response ) => {
     const answer = state.content ?? answer_request( parse_chat_request( body ) )
     send( response, 200, {
         choices: [ { message: { content: typeof answer === `string` ? answer : JSON.stringify( answer ) } } ],
-        usage: { cost }
+        usage: state.usage || { cost }
     } )
 
 } ).listen( PORT )

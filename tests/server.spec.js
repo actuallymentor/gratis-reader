@@ -43,7 +43,7 @@ let owner
 test.beforeAll( async () => {
     owner = ( await join( OWNER_CODE ) ).cookie
 } )
-test.beforeEach( () => fake( { requests: [], cost: 0.01, status: 200, delay_ms: 0, content: null } ) )
+test.beforeEach( () => fake( { requests: [], cost: 0.01, status: 200, delay_ms: 0, content: null, usage: null } ) )
 
 test( `nobody reads without an invitation`, async () => {
     for( const cookie of [ undefined, `gratis_reader=made-up-code-1234567890` ] ) {
@@ -128,6 +128,18 @@ test( `at the monthly limit shared pages still open, new ones wait, and the owne
     expect( ( await call( `POST /api/translate`, { cookie: reader.cookie, body: fresh } ) ).body.translations[0] ).toContain( `[TRANSLATED]` )
 } )
 
+test( `counts what the provider charges when the owner's own provider key pays`, async () => {
+    const reader = await invite( owner, `Own key` )
+    await fake( { usage: { cost: 0, is_byok: true, cost_details: { upstream_inference_cost: 0.02 } } } )
+    await call( `POST /api/translate`, { cookie: reader.cookie, body: page_of_text() } )
+    expect( ( await person( owner, `Own key` ) ).spent ).toBeCloseTo( 0.02 )
+
+    // No price at all still counts as something
+    await fake( { usage: { cost: 0 } } )
+    await call( `POST /api/translate`, { cookie: reader.cookie, body: page_of_text() } )
+    expect( ( await person( owner, `Own key` ) ).spent ).toBeGreaterThan( 0.02 )
+} )
+
 test( `switching someone off stops every device; a new link replaces the old one`, async () => {
     const reader = await invite( owner, `Ben` )
     const { id } = await person( owner, `Ben` )
@@ -195,7 +207,7 @@ test( `word meanings see the original sentence; explanations are not kept`, asyn
 
 test( `reading places follow a reader to another device, and the latest wins`, async () => {
     const reader = await invite( owner, `Traveller` )
-    const place = { book_id: `book_gutenberg_84`, chapter_index: 4, sentence_id: `abc:4:1:0`, sentence_part: 0.5, percent: 23, language: `Spanish`, level: `a2` }
+    const place = { book_id: `book_gutenberg_84`, chapter_index: 4, chapter_label: `Letter 4`, sentence_id: `abc:4:1:0`, sentence_part: 0.5, percent: 23, language: `Spanish`, level: `a2` }
     const save = body => call( `PUT /api/places`, { cookie: reader.cookie, body } )
     await save( { ...place, last_read_at: `2026-02-02T00:00:00.000Z` } )
     // An offline device reports an older visit afterwards

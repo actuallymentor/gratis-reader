@@ -7,10 +7,10 @@ const words_in = text => segment_translation_text( text ).filter( segment => seg
 /**
  * Measures visible word occurrences and admits the next twice that count in reading order.
  * Untranslated text supplies the initial geometry/budget; translated text replaces it on reflow.
- * @param {Object} options - Reader DOM refs, ordered sentences, translations and window state setter
+ * @param {Object} options - The page on screen, ordered sentences, translations and window state setter
  */
 export const use_reading_window = ( {
-    enabled, content_key, reading_area_ref, reader_dock_ref, all_sentences, translations, on_change
+    enabled, content_key, stage_ref, all_sentences, translations, on_change
 } ) => {
 
     // Every translation batch replaces `translations`; only rebuild the sentences whose text changed.
@@ -83,14 +83,12 @@ export const use_reading_window = ( {
 
         const scan = () => {
             timer = null
-            const area = reading_area_ref.current
+            const area = stage_ref.current
             if( !enabled || document.hidden || !area ) return publish( [] )
 
-            const top = Math.max( 0, document.querySelector( `header` )?.getBoundingClientRect().bottom || 0 )
-            const bottom = Math.min( window.innerHeight, reader_dock_ref.current?.getBoundingClientRect().top ?? window.innerHeight )
-            if( bottom <= top ) return publish( [] )
-            const in_viewport = rect => rect.width > 0 && rect.height > 0 && rect.bottom > top && rect.top < bottom
-                && rect.right > 0 && rect.left < window.innerWidth
+            // Pages lie side by side: the one on screen is whatever is inside the stage
+            const { left, right } = area.getBoundingClientRect()
+            const in_viewport = rect => rect.width > 0 && rect.height > 0 && rect.right > left && rect.left < right
             const intersects = element => [ ...element.getClientRects() ].some( in_viewport )
             const { words: ordered, word_positions: positions, source_word_counts, all_sentences: sentences } = latest.current
             const visible_indexes = []
@@ -102,8 +100,8 @@ export const use_reading_window = ( {
                 if( passed_viewport ) return
                 const rects = [ ...sentence.getClientRects() ]
                 if( !rects.some( in_viewport ) ) {
-                    // Sentences flow top to bottom: once one sits fully below the viewport, the rest do too.
-                    passed_viewport = visible_indexes.length > 0 && rects.length > 0 && rects.every( rect => rect.top >= bottom )
+                    // Pages run left to right: once a sentence sits fully on a later page, the rest do too.
+                    passed_viewport = visible_indexes.length > 0 && rects.length > 0 && rects.every( rect => rect.left >= right )
                     return
                 }
                 sentence.querySelectorAll( `[data-reading-word-index]` ).forEach( word => {
@@ -149,8 +147,7 @@ export const use_reading_window = ( {
             scan()
         }
         const observer = new ResizeObserver( request_scan )
-        if( reading_area_ref.current ) observer.observe( reading_area_ref.current )
-        if( reader_dock_ref.current ) observer.observe( reader_dock_ref.current )
+        if( stage_ref.current ) observer.observe( stage_ref.current )
         window.addEventListener( `scroll`, schedule_scan, true )
         window.addEventListener( `resize`, schedule_scan )
         document.addEventListener( `visibilitychange`, visibility_changed )
@@ -165,7 +162,7 @@ export const use_reading_window = ( {
             window.removeEventListener( `resize`, schedule_scan )
             document.removeEventListener( `visibilitychange`, visibility_changed )
         }
-    }, [ enabled, content_key, reading_area_ref, reader_dock_ref, on_change ] )
+    }, [ enabled, content_key, stage_ref, on_change ] )
 
     useEffect( () => request_scan_ref.current?.(), [ words ] )
 

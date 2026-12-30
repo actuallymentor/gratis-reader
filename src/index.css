@@ -33,6 +33,7 @@ body {
     --space-2xl: 3rem;
     --space-3xl: 4rem;
 
+    /* Progress, highlights, borders and artwork; never text. Coloured text uses --link. */
     --accent: #7ec0d0;
     --accent-light: rgba(126, 192, 208, 0.15);
     --accent-dark: #5ba3b3;
@@ -58,7 +59,11 @@ body {
     --bg: #fafbfc;
     --bg-surface: #ffffff;
     --text: #1a1a2e;
-    --text-muted: #6b7280;
+    --text-muted: #5d6470;
+    /* Fill of primary buttons, its label, and coloured text. The accent itself is too pale to read. */
+    --strong: #376675;
+    --on-strong: #ffffff;
+    --link: #376675;
     --border: #e5e7eb;
     --bg-hover: #f3f4f6;
     --field-bg: #fcfcfd;
@@ -77,6 +82,9 @@ body {
     --bg-surface: #073642;
     --text: #e6ecf0;
     --text-muted: #aab6c1;
+    --strong: #7ec0d0;
+    --on-strong: #1a1a2e;
+    --link: #7ec0d0;
     --border: #154856;
     --bg-hover: #0b4352;
     --field-bg: #02303c;
@@ -94,7 +102,10 @@ body {
     --bg: #f4ecd8;
     --bg-surface: #faf6eb;
     --text: #433422;
-    --text-muted: #7a6b57;
+    --text-muted: #695b48;
+    --strong: #7d5a00;
+    --on-strong: #ffffff;
+    --link: #7d5a00;
     --border: #d6cdb7;
     --bg-hover: #ede5d0;
     --field-bg: #fcf9f1;
@@ -124,13 +135,13 @@ h3 { font-size: clamp(1.15rem, 0.95rem + 0.8vw, 1.5rem); }
 
 /* Inline interactive text: colour and underline */
 a {
-    color: var(--accent);
+    color: var(--link);
     text-decoration: underline;
     text-underline-offset: 0.15em;
 }
 
 a:hover {
-    color: var(--accent-dark);
+    color: var(--text);
 }
 
 button {

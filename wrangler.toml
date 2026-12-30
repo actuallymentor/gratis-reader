@@ -8,8 +8,8 @@ name = "gratis-ai-reader"
 main = "worker/index.js"
 compatibility_date = "2026-02-24"
 
-# The app's own small database. This release only creates it: Cloudflare cannot roll back past
-# the deploy that first creates one, so it ships before anything depends on it.
+# The app's own small database: people, spending, shared translations, reading places.
+# Cloudflare cannot roll back past the deploy that first created it (1.29.1).
 [[durable_objects.bindings]]
 name = "LEDGER"
 class_name = "Ledger"

@@ -13,11 +13,11 @@ const hit_area = css`
 
 const variants = {
     primary: css`
-        background: var(--accent);
-        border-color: var(--accent);
-        color: #ffffff;
+        background: var(--strong);
+        border-color: var(--strong);
+        color: var(--on-strong);
 
-        &:hover:not(:disabled) { background: var(--accent-dark); border-color: var(--accent-dark); }
+        &:hover:not(:disabled) { filter: brightness(0.92); }
     `,
     secondary: css`
         background: transparent;

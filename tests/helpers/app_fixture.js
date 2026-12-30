@@ -6,7 +6,6 @@ export const SEEDED_BOOK_ID = `book_996fa7208f1b`
 export const SEEDED_BOOK_TITLE = `Smart work beats hard work`
 export const SEEDED_READER_URL = `/read/${ SEEDED_BOOK_ID }`
 
-const TEST_API_KEY = `sk-or-test-fake-key`
 const EPUB_MIME_TYPE = `application/epub+zip`
 const DEMO_EPUB_PATH = fileURLToPath( new URL( `../fixtures/book.epub`, import.meta.url ) )
 
@@ -15,8 +14,8 @@ const DEMO_EPUB_PATH = fileURLToPath( new URL( `../fixtures/book.epub`, import.m
 const demo_epub_bytes = readFile( DEMO_EPUB_PATH )
 
 const settings_storage = () => JSON.stringify( {
-    state: { api_key: TEST_API_KEY },
-    version: 0
+    state: { me: { name: `Test reader`, is_owner: false } },
+    version: 3
 } )
 
 export const test = base.extend( {

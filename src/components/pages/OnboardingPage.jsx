@@ -1,13 +1,13 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import styled, { css } from 'styled-components'
 import { AlertTriangle, BookOpen, Code, Loader2, Pause, Play } from 'lucide-react'
 import { Button, IconButton } from '../atoms/Button.jsx'
-import HelpButton from '../molecules/HelpButton.jsx'
 import use_attention from '../../hooks/use_attention.js'
 import { HeroArt, LevelArt, PeekArt, ShelfArt } from '../molecules/LandingArt.jsx'
-import toast from 'react-hot-toast'
-import { KEY_FORMAT_HINT, looks_like_api_key, validate_api_key } from '../../modules/open_router.js'
+import TryIt from '../molecules/TryIt.jsx'
+import { join } from '../../modules/api.js'
 import { use_settings_store } from '../../stores/settings_store.js'
 
 /* ===============================
@@ -44,7 +44,7 @@ const Brand = styled.span`
     font-family: var(--font-heading);
     font-size: 1.125rem;
 
-    svg { width: 1.25rem; height: 1.25rem; color: var(--accent); }
+    svg { width: 1.25rem; height: 1.25rem; color: var(--link); }
 `
 
 const HeaderLink = styled.a`
@@ -140,7 +140,7 @@ const Lede = styled.p`
 `
 
 /* ===============================
-// Key form
+// Invitation form
 // =============================== */
 
 const Form = styled.form`
@@ -155,14 +155,9 @@ const Form = styled.form`
     text-align: left;
 `
 
-const LabelRow = styled.div`
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: var(--space-xs);
-`
-
 const Label = styled.label`
+    display: block;
+    margin-bottom: var(--space-xs);
     font-size: 0.9rem;
     font-weight: 500;
 `
@@ -244,6 +239,10 @@ const Section = styled.section`
     }
 `
 
+const TryItSection = styled.section`
+    padding: var(--space-3xl) 0;
+`
+
 const SectionText = styled.div`
     max-width: 30rem;
 `
@@ -290,18 +289,27 @@ const SECTIONS = [
         Art: LevelArt,
     },
     {
-        title: `Tap to peek`,
-        body: `Tap a sentence to see the original. Tap a word for its meaning. Long press to ask why it was translated that way.`,
+        title: `Tap a word, hold a sentence`,
+        body: `Tap a word for its meaning. Hold a sentence to see the original. Hold the original to have the translation explained.`,
         Art: PeekArt,
     },
     {
-        title: `Your shelf, in your browser`,
-        body: `Drop in any EPUB or open one of 1,857 public domain classics. No accounts and no tracking: books, key and translations are stored on this device. Only the text being translated goes to OpenRouter.`,
+        title: `Your own shelf`,
+        body: `Add any EPUB or open one of 1,857 free classics. Your books stay on this device; only the text you read is sent to be translated. Readers share translations, stored without the original text.`,
         Art: ShelfArt,
     },
 ]
 
-const VALIDATE_DEBOUNCE_MS = 800
+// People paste the whole link, or only the code at its end
+const read_code = pasted => ( pasted.match( /invite=([^&\s]+)/ )?.[1] || pasted ).trim()
+
+const JOIN_ERRORS = {
+    not_invited: `We don't know this invitation. Check that you pasted all of it, or ask for a new one.`,
+    switched_off: `This invitation is switched off. Ask the person who sent it to switch it on again.`
+}
+// Only an answer from the server has a status
+const explain_error = ( { code, status } ) => JOIN_ERRORS[code]
+    || ( status ? `Something went wrong on our side. Try again in a minute.` : `No connection. Check your internet and try again.` )
 
 // A per-viewer convenience: storage may be unavailable, so every access is guarded
 const MOTION_PAUSED_KEY = `landing-artwork-paused`
@@ -323,47 +331,27 @@ const save_motion_paused = paused => {
 export default function OnboardingPage() {
 
     const navigate = useNavigate()
-    const set_api_key = use_settings_store( state => state.set_api_key )
-
-    // Auto-fill from env during development
-    const env_key = import.meta.env.VITE_OPENROUTER_API_KEY || ``
-    const [ key, set_key ] = useState( env_key )
+    const set_me = use_settings_store( state => state.set_me )
+    const [ invitation, set_invitation ] = useState( `` )
     const [ loading, set_loading ] = useState( false )
     const [ error, set_error ] = useState( null )
 
-    // Debounced shape check once typing pauses; a wrong-shaped key gets a hint, not a request
-    useEffect( () => {
-        const timer = setTimeout( () => {
-            if( key.trim() && !looks_like_api_key( key ) ) set_error( current => current || KEY_FORMAT_HINT )
-            else set_error( current => current === KEY_FORMAT_HINT ? null : current )
-        }, VALIDATE_DEBOUNCE_MS )
-        return () => clearTimeout( timer )
-    }, [ key ] )
+    const open_invitation = async event => {
 
-    const connect = async () => {
-
-        if( !key.trim() ) {
-            set_error( `Please enter an API key` )
-            return
-        }
+        event.preventDefault()
+        const code = read_code( invitation )
+        if( loading || !code ) return
 
         set_loading( true )
         set_error( null )
 
         try {
-            const is_valid = await validate_api_key( key.trim() )
-
-            if( is_valid ) {
-                set_api_key( key.trim() )
-                toast.success( `Connected!` )
-                navigate( `/library` )
-            } else {
-                set_error( `Invalid API key — please check and try again` )
-            }
-
-        } catch {
-            set_error( `Could not connect — check your internet connection` )
-        } finally {
+            const me = await join( code )
+            // Signing in makes this page redirect to the library. Let that finish first, or it would undo the next line.
+            flushSync( () => set_me( me ) )
+            navigate( me.start ? `/welcome` : `/library`, { replace: true } )
+        } catch ( failure ) {
+            set_error( explain_error( failure ) )
             set_loading( false )
         }
 
@@ -376,13 +364,8 @@ export default function OnboardingPage() {
         set_motion_paused( !motion_paused )
     }
 
-    // Connect is the next important action once a plausible key is in and typing has paused
-    const attention = use_attention( looks_like_api_key( key ) && !error && !loading, key )
-
-    const submit = ( e ) => {
-        e.preventDefault()
-        if( !loading ) connect()
-    }
+    // Open is the next important action once something is pasted and typing has paused
+    const attention = use_attention( !!invitation.trim() && !error && !loading, invitation )
 
     return <Page>
 
@@ -404,49 +387,38 @@ export default function OnboardingPage() {
                 <HeroText>
 
                     <Headline>Read any book in <Mark>the language you&apos;re learning</Mark></Headline>
-                    <Lede>Every sentence rewritten for your level. Tap for the original, tap a word for its meaning.</Lede>
+                    <Lede>Every sentence rewritten for your level. Tap a word for its meaning, hold a sentence for the original.</Lede>
 
-                    <Form onSubmit={ submit } noValidate aria-label="Connect OpenRouter">
+                    <Form onSubmit={ open_invitation } noValidate aria-label="Open your invitation">
 
-                        <LabelRow>
-                            <Label htmlFor="openrouter-key">OpenRouter API key</Label>
-                            <HelpButton title="Why an OpenRouter key?" topic="the API key">
-                                <p>Translations come from AI models on OpenRouter. Your key lets Gratis Reader call them on your account, so you pay OpenRouter directly for what you read, usually fractions of a cent per page.</p>
-                                <p>The key is stored only in this browser and sent only to OpenRouter. Create one at openrouter.ai/keys.</p>
-                            </HelpButton>
-                        </LabelRow>
+                        <Label htmlFor="invitation">Invitation</Label>
                         <Input
-                            id="openrouter-key"
-                            type="password"
+                            id="invitation"
                             autoComplete="off"
-                            placeholder="sk-or-..."
-                            value={ key }
+                            autoCapitalize="none"
+                            spellCheck={ false }
+                            placeholder="Paste your link or code"
+                            value={ invitation }
                             $invalid={ !!error }
                             aria-invalid={ !!error }
-                            aria-describedby={ error ? `openrouter-key-error` : `openrouter-key-help` }
-                            onChange={ ( e ) => {
-                                set_key( e.target.value )
-                                if( error ) set_error( null )
+                            aria-describedby={ error ? `invitation-error` : `invitation-help` }
+                            onChange={ e => {
+                                set_invitation( e.target.value )
+                                set_error( null )
                             } }
                             disabled={ loading }
                         />
-                        { error && <FieldError id="openrouter-key-error" role="alert">
+                        { error && <FieldError id="invitation-error" role="alert">
                             <AlertTriangle strokeWidth={ 1.5 } aria-hidden="true" />
                             { error }
                         </FieldError> }
 
                         <FormFooter>
-                            <HelpText id="openrouter-key-help">
-                                Get a key at <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">openrouter.ai/keys</a>. It stays in your browser.
-                            </HelpText>
-                            <Button type="submit" variant="primary" attention={ attention } disabled={ loading || !key.trim() } icon={ loading ? <Spinner strokeWidth={ 1.5 } /> : null }>
-                                { loading ? `Connecting…` : `Connect` }
+                            <HelpText id="invitation-help">Gratis Reader is by invitation.</HelpText>
+                            <Button type="submit" variant="primary" attention={ attention } disabled={ loading || !invitation.trim() } icon={ loading ? <Spinner strokeWidth={ 1.5 } /> : null }>
+                                { loading ? `Opening…` : `Open` }
                             </Button>
                         </FormFooter>
-
-                        { loading && <span className="visually-hidden" role="status" aria-live="polite">
-                            Checking OpenRouter API key...
-                        </span> }
 
                     </Form>
 
@@ -466,6 +438,12 @@ export default function OnboardingPage() {
             </Hero>
 
             <Width>
+                <Rule />
+                <TryItSection aria-labelledby="try-it">
+                    <SectionTitle id="try-it">Try it</SectionTitle>
+                    <SectionBody>This is Frankenstein, in Spanish. Tap a word for its meaning, hold a sentence for the original, or pick another level.</SectionBody>
+                    <TryIt />
+                </TryItSection>
                 { SECTIONS.map( ( { title, body, Art }, index ) => <Fragment key={ title }>
                     <Rule />
                     <Section $flip={ index % 2 === 0 } aria-labelledby={ `feature-${ index }` }>
@@ -483,7 +461,6 @@ export default function OnboardingPage() {
 
         <Footer as="footer">
             <span>Free and open source, MIT licensed.</span>
-            <span>Bring your own <a href="https://openrouter.ai" target="_blank" rel="noopener noreferrer">OpenRouter</a> key.</span>
         </Footer>
 
     </Page>
