@@ -1,12 +1,12 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import styled from 'styled-components'
-import { marked } from 'marked'
 import { RotateCw } from 'lucide-react'
 import Modal from '../atoms/Modal.jsx'
 import { use_confirm } from './ConfirmModal.jsx'
 import { IconButton } from '../atoms/Button.jsx'
 import { chat_completion } from '../../modules/open_router.js'
 import { build_explanation_prompt, DEFAULT_LEVEL, LEVELS } from '../../modules/prompts.js'
+import { render_safe_markdown } from '../../modules/safe_markdown.js'
 import { use_settings_store } from '../../stores/settings_store.js'
 import { SkeletonParagraph } from '../atoms/Skeleton.jsx'
 import { log } from 'mentie'
@@ -276,7 +276,7 @@ export default function ExplanationPopover( {
 
     const rendered_html = useMemo( () => {
         if( !explanation ) return ``
-        return marked.parse( explanation, { breaks: true } )
+        return render_safe_markdown( explanation )
     }, [ explanation ] )
 
     const translated_words = useMemo( () => new Set(

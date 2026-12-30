@@ -1,6 +1,6 @@
 {
   "name": "gratis-reader",
-  "version": "1.29.0",
+  "version": "1.29.1",
   "description": "",
   "homepage": "https://github.com/actuallymentor/gratis-reader#readme",
   "bugs": {
@@ -42,7 +42,8 @@
     "less-lazy": "^0.0.2",
     "sharp": "^0.34.5",
     "vite": "^8.0.9",
-    "vite-plugin-pwa": "^1.2.0"
+    "vite-plugin-pwa": "^1.2.0",
+    "wrangler": "^4.177.0"
   },
   "overrides": {
     "vite-plugin-pwa": {
@@ -50,6 +51,7 @@
     }
   },
   "dependencies": {
+    "dompurify": "^3.5.2",
     "epubjs": "0.3.93",
     "hash.js": "^1.1.7",
     "lucide-react": "^1.17.0",
