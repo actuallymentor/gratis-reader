@@ -72,13 +72,16 @@ export const ask_model = async ( env, { model, system, user, max_tokens, tempera
         } ),
         signal: AbortSignal.timeout( TIMEOUT_MS )
     } ).catch( () => {
-        throw new ServiceError( `translator_down`, 502 )
+        throw Object.assign( new ServiceError( `translator_down`, 502 ), { cost: UNKNOWN_COST_USD } )
     } )
 
+    // A moderated model refuses a violent or sexual sentence with 403 too: no answer for that one, and reading goes on
+    const refused = response.status === 403 && await response.clone().json().catch( () => null )
+    if( refused?.error?.metadata?.reasons ) return { content: ``, cost: 0 }
     if( !response.ok ) throw failure_for( response )
 
     const data = await response.json().catch( () => {
-        throw new ServiceError( `translator_down`, 502 )
+        throw Object.assign( new ServiceError( `translator_down`, 502 ), { cost: UNKNOWN_COST_USD } )
     } )
 
     return {

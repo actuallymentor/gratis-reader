@@ -2,6 +2,9 @@ import { DurableObject } from 'cloudflare:workers'
 import { DEFAULT_MODEL } from './open_router.js'
 
 export const MONTHLY_LIMIT_USD = 3
+// One reader's paid requests at the same time: enough for two devices, and the most that can go over the limit
+const MAX_RUNNING = 10
+const RUNNING_MS = 90_000
 
 const month_of = date => date.toISOString().slice( 0, 7 )
 const random_code = () => btoa( String.fromCharCode( ...crypto.getRandomValues( new Uint8Array( 16 ) ) ) )
@@ -26,6 +29,7 @@ export class Ledger extends DurableObject {
     constructor( ctx, env ) {
         super( ctx, env )
         this.sql = ctx.storage.sql
+        this.running = new Map()
         this.sql.exec( `
             CREATE TABLE IF NOT EXISTS people (
                 id INTEGER PRIMARY KEY, name TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE,
@@ -101,8 +105,24 @@ export class Ledger extends DurableObject {
         return { reader, model: this.model(), shared }
     }
 
+    /**
+     * Asks permission for one paid request. The bill only comes with the answer, so without this
+     * many requests at once would all see the same money left.
+     * @returns {string|null} Why not: `limit_reached`, `busy`, or null to go ahead
+     */
+    begin( person_id ) {
+        const { usd, extra_usd } = this.spend_of( person_id )
+        if( usd >= MONTHLY_LIMIT_USD + extra_usd ) return `limit_reached`
+        // Requests that never reported back are forgotten
+        const running = ( this.running.get( person_id ) || [] ).filter( started => Date.now() - started < RUNNING_MS )
+        if( running.length >= MAX_RUNNING ) return `busy`
+        this.running.set( person_id, [ ...running, Date.now() ] )
+        return null
+    }
+
     /** Books the cost of one answer and shares its translations. Runs even when the reader has already left. */
     settle( person_id, cost, shared = {} ) {
+        this.running.get( person_id )?.shift()
         const now = new Date()
         this.sql.exec( `
             INSERT INTO spend ( person_id, month, usd ) VALUES ( ?, ?, ? )

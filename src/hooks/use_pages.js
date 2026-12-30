@@ -50,7 +50,7 @@ export const use_pages = ( { stage_ref, columns_ref, content_key, start, reflow_
     const [ measure_count, set_measure_count ] = useState( 0 )
 
     const place_ref = useRef( null )
-    const moving_ref = useRef( { scrolling: false, touching: false, target: null, restored_left: null, width: 0, start_moving: () => {} } )
+    const moving_ref = useRef( { scrolling: false, touching: false, target: null, restored_left: null, width: 0, heading_for: {}, start_moving: () => {} } )
     const latest = useRef( null )
     latest.current = { pages, on_past_end, on_past_start }
 
@@ -63,13 +63,15 @@ export const use_pages = ( { stage_ref, columns_ref, content_key, start, reflow_
         return Math.max( 0, Math.floor( left / page_width() + 0.01 ) )
     }, [ stage_ref ] )
 
-    // The first word on the visible page
-    const visible_place = useCallback( () => {
+    // The first word on a page, by default the visible one
+    const visible_place = useCallback( page_number => {
         const stage = stage_ref.current
-        const { left, right } = stage.getBoundingClientRect()
+        const bounds = stage.getBoundingClientRect()
+        const offset = page_number === undefined ? 0 : page_number * page_width() - stage.scrollLeft
+        const [ left, right ] = [ bounds.left + offset, bounds.right + offset ]
         const is_visible = element => [ ...element.getClientRects() ].some( rect => rect.width > 0 && rect.left >= left - 1 && rect.left < right )
         const sentence = [ ...stage.querySelectorAll( `[data-sentence-id]` ) ].find( is_visible )
-        if( !sentence ) return { page: Math.round( stage.scrollLeft / page_width() ) }
+        if( !sentence ) return { page: page_number ?? Math.round( stage.scrollLeft / page_width() ) }
         const words = [ ...sentence.querySelectorAll( `[data-reading-word-index]` ) ]
         const first = Math.max( 0, words.findIndex( is_visible ) )
         return { sentence_id: sentence.dataset.sentenceId, sentence_part: words.length ? first / words.length : 0 }
@@ -95,7 +97,7 @@ export const use_pages = ( { stage_ref, columns_ref, content_key, start, reflow_
     useLayoutEffect( () => {
         if( !content_key ) return
         place_ref.current = start
-        moving_ref.current = { ...moving_ref.current, target: null, scrolling: false }
+        moving_ref.current = { ...moving_ref.current, target: null, scrolling: false, heading_for: {} }
         set_measure_count( count => count + 1 )
     // `start` belongs to the chapter that is opening; it never moves an open one
     }, [ content_key ] )
@@ -113,6 +115,8 @@ export const use_pages = ( { stage_ref, columns_ref, content_key, start, reflow_
         if( !stage_ref.current || !content_key ) return
         const { scrolling, touching } = moving_ref.current
         if( scrolling || touching ) return
+        // The browser refuses to go to a page before its snap point exists; the next render has them all
+        if( pages !== latest.current.pages ) return
         const element = show_place()
         // Now that the page is known, a chapter link or "last page" becomes a real place in the text
         const linked = !place_ref.current?.sentence_id && element?.querySelector( `[data-sentence-id]` )
@@ -129,10 +133,12 @@ export const use_pages = ( { stage_ref, columns_ref, content_key, start, reflow_
         if( target >= count ) return after()
         moving_ref.current.target = target
         moving_ref.current.restored_left = null
+        // Translations that land during the turn move the text, but not where the reader is going
+        moving_ref.current.heading_for[target] = visible_place( target )
         // From this moment, not from the first scroll event: a translation landing in between would undo the turn
         moving_ref.current.start_moving()
         stage_ref.current.scrollTo( { left: target * page_width(), behavior: prefers_stillness() ? `auto` : `smooth` } )
-    }, [ stage_ref ] )
+    }, [ stage_ref, visible_place ] )
 
     const go_to = useCallback( target => {
         place_ref.current = target
@@ -158,9 +164,10 @@ export const use_pages = ( { stage_ref, columns_ref, content_key, start, reflow_
             moving.target = null
             const was_restored = moving.restored_left !== null && Math.abs( stage.scrollLeft - moving.restored_left ) < 2
             if( !was_restored ) {
-                place_ref.current = visible_place()
+                place_ref.current = moving.heading_for[Math.round( stage.scrollLeft / page_width() )] || visible_place()
                 set_place( place_ref.current )
             }
+            moving.heading_for = {}
             set_page( Math.round( stage.scrollLeft / page_width() ) )
             // Text that arrived during the swipe has moved things
             measure()
@@ -184,12 +191,6 @@ export const use_pages = ( { stage_ref, columns_ref, content_key, start, reflow_
             if( is_new_gesture && Math.abs( event.deltaY ) >= WHEEL_MIN_DELTA ) turn( Math.sign( event.deltaY ) )
         }
 
-        const on_touch_start = event => {
-            moving_ref.current.touching = true
-            const [ touch ] = event.touches
-            const at = Math.round( stage.scrollLeft / page_width() )
-            touch_start = event.touches.length > 1 ? null : { x: touch.clientX, y: touch.clientY, at_start: at === 0, at_end: at >= latest.current.pages - 1 }
-        }
         // There is nothing left to scroll beyond the outer pages, so a swipe there opens the next chapter
         const on_touch_end = event => {
             moving_ref.current.touching = false
@@ -203,6 +204,18 @@ export const use_pages = ( { stage_ref, columns_ref, content_key, start, reflow_
             if( dx < 0 && start_point.at_end ) latest.current.on_past_end()
             if( dx > 0 && start_point.at_start ) latest.current.on_past_start()
         }
+        const on_touch_start = event => {
+            const moving = moving_ref.current
+            const [ touch ] = event.touches
+            const at = Math.round( stage.scrollLeft / page_width() )
+            // Where a swipe can go is only known now: translations may move the text under the finger
+            if( !moving.scrolling && !moving.touching ) moving.heading_for = Object.fromEntries( [ at - 1, at, at + 1 ].filter( number => number >= 0 && number < latest.current.pages ).map( number => [ number, visible_place( number ) ] ) )
+            moving.touching = true
+            // A translation can replace the touched word, and then its touch no longer reaches the stage
+            event.target.addEventListener( `touchend`, on_touch_end, { once: true } )
+            event.target.addEventListener( `touchcancel`, on_touch_end, { once: true } )
+            touch_start = event.touches.length > 1 ? null : { x: touch.clientX, y: touch.clientY, at_start: at === 0, at_end: at >= latest.current.pages - 1 }
+        }
 
         const observer = new ResizeObserver( measure )
         observer.observe( stage )
@@ -210,8 +223,6 @@ export const use_pages = ( { stage_ref, columns_ref, content_key, start, reflow_
         stage.addEventListener( `scroll`, on_scroll )
         stage.addEventListener( `wheel`, on_wheel, { passive: false } )
         stage.addEventListener( `touchstart`, on_touch_start, { passive: true } )
-        stage.addEventListener( `touchend`, on_touch_end )
-        stage.addEventListener( `touchcancel`, on_touch_end )
         // Pictures take their space once they are loaded; load events don't bubble
         stage.addEventListener( `load`, measure, true )
 
@@ -221,8 +232,6 @@ export const use_pages = ( { stage_ref, columns_ref, content_key, start, reflow_
             stage.removeEventListener( `scroll`, on_scroll )
             stage.removeEventListener( `wheel`, on_wheel )
             stage.removeEventListener( `touchstart`, on_touch_start )
-            stage.removeEventListener( `touchend`, on_touch_end )
-            stage.removeEventListener( `touchcancel`, on_touch_end )
             stage.removeEventListener( `load`, measure, true )
         }
 

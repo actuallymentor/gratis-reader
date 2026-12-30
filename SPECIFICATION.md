@@ -60,9 +60,9 @@ One Worker (`worker/`) next to the static site, one SQLite Durable Object (`Ledg
 | `GET` · `PUT /api/places` | Continue on another device |
 | `GET` · `POST /api/people`, `POST /api/people/change`, `PUT /api/model` | Owner only; others get 404 |
 
-- **Money**: $3 per person per month (`worker/ledger.js`). Counted from the price OpenRouter reports, including what a linked provider key is charged. Shared translations are free.
-- **Stored**: hashes of invitations, never the invitations; amounts per month; places; translations and meanings under a hash of sentence, languages, level and prompt.
-- **Not stored**: original text, titles, who read which translation, explanations (they quote the original).
+- **Money**: $3 per person per month (`worker/ledger.js`). Counted from the price OpenRouter reports, including what a linked provider key is charged. Shared translations are free. The bill comes after the answer, so a reader has at most 10 paid requests running: only those can go over the limit.
+- **Stored**: hashes of invitations, never the invitations; amounts per month; places; translations and meanings under a hash of sentence, languages, level and prompt. A place names a classic by its Gutenberg number, an upload by a number made from the file; the owner's page shows neither.
+- **Not stored**: original text, chapter names, titles of uploaded books, who read which translation, explanations (they quote the original).
 - Only requests from the site itself are accepted.
 
 ## On the device
@@ -72,6 +72,11 @@ One Worker (`worker/`) next to the static site, one SQLite Durable Object (`Ledg
 | IndexedDB | Books, covers, parsed chapters, translations, meanings, explanations, places |
 | localStorage | Name, display settings, last language and level |
 | Service worker | The app itself, so it opens offline |
+
+## Known limits
+
+- One device is for one person: whoever signs in sees the books already on it.
+- A place read on two devices at once: the last page turned wins.
 
 ## Not planned
 

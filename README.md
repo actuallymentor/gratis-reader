@@ -72,7 +72,7 @@ Worker secrets (Cloudflare dashboard → the Worker → Settings → Variables a
 
 | Secret | What |
 | --- | --- |
-| `OPENROUTER_API_KEY` | Pays for all reading. Give the key a monthly limit at OpenRouter as a second safety net |
+| `OPENROUTER_API_KEY` | Pays for all reading. Give the key a monthly limit at OpenRouter as a second safety net, and include BYOK usage in it if you linked a provider key |
 | `OWNER_CODE` | Your own password, 20+ letters, digits, `-` or `_`. Make one with `openssl rand -hex 24` |
 
 Then open `https://<your site>/#invite=<OWNER_CODE>` once per device, and invite people under **Settings → People**.
@@ -80,8 +80,8 @@ Then open `https://<your site>/#invite=<OWNER_CODE>` once per device, and invite
 ## Notes
 
 - Books stay on the reader's device. Only the sentences being read are sent, to the server and on to the model.
-- The server keeps translations under a hash. It does not store the original text, the book's title, or who read it.
-- Reading places are stored per person: a book number made from the file, the chapter and the position.
+- The server keeps translations under a hash. It does not store the original text or who read it.
+- Reading places are stored per person: a number for the book, the chapter and the position. Titles of uploaded books never leave the device.
 - The monthly limit is in `worker/ledger.js`, the models to choose from in `worker/open_router.js`.
 - [CHANGELOG.md](CHANGELOG.md) · [SPECIFICATION.md](SPECIFICATION.md)
 

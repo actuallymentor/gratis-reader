@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { log } from 'mentie'
 import {
-    get_book, save_book, delete_book,
+    get_book, save_book, delete_book, delete_book_translations,
     get_book_index, save_book_index, get_chapter, save_chapter, delete_chapters
 } from '../modules/cache.js'
 import {
@@ -347,9 +347,11 @@ export const use_book = ( book_id, ahead_word_budget = 0 ) => {
     // A reader's correction wins over what the file says about itself
     const update_source_language = useCallback( async source_language => {
         const corrected = { ...book_meta, source_language }
+        // They were made from the wrong language
+        await delete_book_translations( book_id ).catch( () => {} )
         set_book_meta( corrected )
         await save_book( corrected )
-    }, [ book_meta ] )
+    }, [ book_id, book_meta ] )
 
     const is_loaded = loaded_chapter?.epub_data === epub_data && loaded_chapter?.index === current_chapter
 

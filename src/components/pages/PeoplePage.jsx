@@ -245,15 +245,15 @@ export default function PeoplePage() {
 
                             <ProgressBar percent={ person.spent / person.limit * 100 } label={ `Spent by ${ person.name }` } />
 
-                            { !person.is_owner && <Actions>
+                            <Actions>
                                 { !person.is_off && person.spent > person.limit * NEARLY_SPENT && <Button disabled={ busy } onClick={ () => apply_change( () => change_person( person.id, `give_extra` ) ) }>
                                     Give $3 extra
                                 </Button> }
-                                { !person.is_off && <Button disabled={ busy } onClick={ () => make_new_link( person ) }>New link</Button> }
-                                <Button disabled={ busy } onClick={ () => apply_change( () => change_person( person.id, person.is_off ? `switch_on` : `switch_off` ) ) }>
+                                { !person.is_owner && !person.is_off && <Button disabled={ busy } onClick={ () => make_new_link( person ) }>New link</Button> }
+                                { !person.is_owner && <Button disabled={ busy } onClick={ () => apply_change( () => change_person( person.id, person.is_off ? `switch_on` : `switch_off` ) ) }>
                                     { person.is_off ? `Switch on` : `Switch off` }
-                                </Button>
-                            </Actions> }
+                                </Button> }
+                            </Actions>
 
                         </Person> ) }
                     </People>

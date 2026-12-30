@@ -22,6 +22,8 @@ export const call_api = async ( route, { body, signal } = {} ) => {
     const response = await fetch( `/api${ path }`, {
         method,
         ...method === `GET` ? {} : { headers: { 'Content-Type': `application/json` }, body: JSON.stringify( body || {} ) },
+        // Phones close the page right after the last save
+        keepalive: path === `/places` && method === `PUT`,
         signal: signal ? AbortSignal.any( [ signal, timeout ] ) : timeout
     } )
 

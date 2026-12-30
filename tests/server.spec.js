@@ -167,6 +167,16 @@ test( `an answer is paid, booked and shared even when the reader scrolls away`, 
     expect( ( await fake() ).requests ).toHaveLength( 0 )
 } )
 
+test( `many requests at once cannot run far past the limit`, async () => {
+    const reader = await invite( owner, `In a hurry` )
+    await fake( { cost: 3.5, delay_ms: 400 } )
+    const answers = await Promise.all( Array.from( { length: 16 }, ( _, index ) => call( `POST /api/translate`, { cookie: reader.cookie, body: { ...page_of_text(), sentences: [ `Hurry number ${ index }.` ] } } ) ) )
+    expect( answers.filter( ( { status } ) => status === 200 ) ).toHaveLength( 10 )
+    expect( answers.filter( ( { status } ) => status === 429 ) ).toHaveLength( 6 )
+    expect( ( await fake() ).requests ).toHaveLength( 10 )
+    expect( ( await call( `POST /api/translate`, { cookie: reader.cookie, body: page_of_text() } ) ).body.stopped ).toBe( `limit_reached` )
+} )
+
 test( `trouble at OpenRouter arrives as one clear reason`, async () => {
     for( const [ status, expected ] of [ [ 402, { status: 503, body: { error: `out_of_credit` } } ], [ 401, { status: 503, body: { error: `out_of_credit` } } ], [ 429, { status: 429, body: { error: `busy` } } ], [ 500, { status: 502, body: { error: `translator_down` } } ] ] ) {
         await fake( { status } )
@@ -207,9 +217,9 @@ test( `word meanings see the original sentence; explanations are not kept`, asyn
 
 test( `reading places follow a reader to another device, and the latest wins`, async () => {
     const reader = await invite( owner, `Traveller` )
-    const place = { book_id: `book_gutenberg_84`, chapter_index: 4, chapter_label: `Letter 4`, sentence_id: `abc:4:1:0`, sentence_part: 0.5, percent: 23, language: `Spanish`, level: `a2` }
+    const place = { book_id: `book_gutenberg_84`, chapter_index: 4, sentence_id: `abc:4:1:0`, sentence_part: 0.5, percent: 23, language: `Spanish`, level: `a2` }
     const save = body => call( `PUT /api/places`, { cookie: reader.cookie, body } )
-    await save( { ...place, last_read_at: `2026-02-02T00:00:00.000Z` } )
+    await save( { ...place, chapter_label: `A private title`, last_read_at: `2026-02-02T00:00:00.000Z` } )
     // An offline device reports an older visit afterwards
     await save( { ...place, chapter_index: 1, last_read_at: `2026-01-01T00:00:00.000Z` } )
 

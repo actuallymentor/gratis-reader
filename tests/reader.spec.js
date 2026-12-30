@@ -130,6 +130,29 @@ test.describe( `Pages`, () => {
         await expect( page.getByRole( `button`, { name: `Level: C1-C2 Adult` } ) ).toBeVisible()
     } )
 
+    test( `opening a book without reading on leaves a newer place elsewhere alone`, async ( { page } ) => {
+        await seed_epub( page, numbered_chapters( [ 40 ] ), { place: { chapter_index: 0, language: `Spanish`, level: `a2`, percent: 5 } } )
+        const calls = await mock_api( page, { ...same, places: [ { book_id: SEEDED_BOOK_ID, chapter_index: 0, percent: 5, last_read_at: `2999-01-01T00:00:00.000Z` } ] } )
+        await open_seeded_reader( page )
+        await settled( page )
+        await page.waitForTimeout( 4_500 )
+        expect( calls.saved_places ).toEqual( [] )
+        await next( page ).click()
+        await expect.poll( () => calls.saved_places.length, { timeout: 8_000 } ).toBeGreaterThan( 0 )
+        expect( calls.saved_places[0] ).not.toHaveProperty( `chapter_label` )
+    } )
+
+    test( `turning back from a short chapter lands on the last page of a long one`, async ( { page } ) => {
+        await seed_epub( page, numbered_chapters( [ 60, 2 ] ) )
+        await mock_api( page, same )
+        await open_seeded_reader( page )
+        await choose_chapter( page, `Section 2` )
+        await expect( page.locator( SENTENCE ).first() ).toContainText( `word1x0x0` )
+        await settled( page )
+        await previous( page ).click()
+        await expect.poll( () => words_on_page( page ) ).toContain( `word0x59x11` )
+    } )
+
     test( `the chapter list has every chapter, also several in one file, and search keys stay in the search`, async ( { page } ) => {
         const paragraphs = part => Array.from( { length: 14 }, ( _, index ) => `<p>${ part } paragraph ${ index } with some more words in it to fill the line.</p>` ).join( `` )
         await seed_epub( page, [ `<h2 id="one">One</h2>${ paragraphs( `First` ) }<div id="two"><h2>Two</h2>${ paragraphs( `Second` ) }</div>`, `<h2>Three</h2>${ paragraphs( `Third` ) }` ], {

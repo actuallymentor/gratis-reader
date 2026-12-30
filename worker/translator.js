@@ -18,6 +18,7 @@ const MAX_CONTEXT_CHARS = 12_000
 const MAX_WORDS = 400
 // Runaway guard only: reasoning models bill their thinking as answer tokens
 const THINKING_TOKENS = 4_000
+const MAX_ANSWER_TOKENS = 12_000
 
 const bad_request = () => new ServiceError( `bad_request`, 400 )
 const text = ( value, max ) => {
@@ -60,7 +61,7 @@ export const translate_job = body => {
             system: missing.length > 1 ? build_translation_batch_system_prompt( from, to, at ) : build_translation_system_prompt( from, to, at ),
             user: missing.length > 1 ? build_translation_batch_user_prompt( missing, context ) : build_translation_user_prompt( missing[0], context ),
             json: missing.length > 1,
-            max_tokens: missing.join( `` ).length * 2 + THINKING_TOKENS
+            max_tokens: Math.min( MAX_ANSWER_TOKENS, missing.join( `` ).length * 2 ) + THINKING_TOKENS
         } ),
         read: ( content, missing ) => missing.length > 1
             ? extract_string_array( content, `translations`, missing.length ) || missing.map( () => null )

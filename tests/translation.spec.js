@@ -157,6 +157,14 @@ test.describe( `Translating`, () => {
         await expect( page.getByRole( `button`, { name: `This chapter is saved` } ) ).toBeDisabled()
         expect( new Set( calls.sentences ) ).toEqual( new Set( chapters[0] ) )
         expect( calls.sentences ).toHaveLength( 70 )
+
+        // Trying another level translates the page, not the whole chapter again
+        await page.keyboard.press( `Escape` )
+        await page.getByRole( `button`, { name: /^Level:/ } ).click()
+        await page.getByRole( `radio`, { name: /Toddler/ } ).click()
+        await expect.poll( () => calls.translate.at( -1 ).level ).toBe( `a1` )
+        await settled( page )
+        expect( calls.translate.filter( body => body.level === `a1` ).flatMap( body => body.sentences ).length ).toBeLessThan( 70 )
     } )
 
     test( `deleting saved translations refreshes the open page`, async ( { page } ) => {

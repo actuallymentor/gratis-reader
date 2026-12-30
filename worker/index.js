@@ -42,8 +42,17 @@ const run_job = async ( { code_hash, body, env, ctx, ledger }, job ) => {
     // Give what is already there; only new work needs money
     if( !reader.left ) return { ...job.reply( answers ), stopped: `limit_reached` }
 
+    const refusal = await ledger.begin( reader.id )
+    if( refusal === `busy` ) throw new ServiceError( `busy`, 429 )
+    if( refusal ) return { ...job.reply( answers ), stopped: refusal }
+
     const asked = missing.map( index => job.items[index] )
-    const work = ask_model( env, { model, ...job.prompt( asked ) } ).then( async ( { content, cost } ) => {
+    const answered = ask_model( env, { model, ...job.prompt( asked ) } ).catch( async error => {
+        // A request that broke off may still be billed
+        await ledger.settle( reader.id, error.cost || 0 )
+        throw error
+    } )
+    const work = answered.then( async ( { content, cost } ) => {
         const fresh = job.read( content, asked )
         const to_share = use_shared
             ? Object.fromEntries( missing.flatMap( ( index, n ) => fresh[n] ? [ [ keys[index], fresh[n] ] ] : [] ) )
@@ -70,13 +79,13 @@ const run_job = async ( { code_hash, body, env, ctx, ledger }, job ) => {
 // --- Routes ---
 
 const PLACE_ID_RE = /^book_[\w-]{1,80}$/
-const read_place = ( { book_id, last_read_at, chapter_index, chapter_label, sentence_id, sentence_part, percent, language, level } ) => {
+const read_place = ( { book_id, last_read_at, chapter_index, sentence_id, sentence_part, percent, language, level } ) => {
     // An invited reader has a language and level before they have a chapter
     const valid = PLACE_ID_RE.test( book_id ) && !Number.isNaN( Date.parse( last_read_at ) ) && ( chapter_index === null || Number.isInteger( chapter_index ) )
     if( !valid ) throw new ServiceError( `bad_request`, 400 )
     // A device with a wrong clock must not hold on to a place forever
     const read_at = new Date( Math.min( Date.parse( last_read_at ), Date.now() ) ).toISOString()
-    const place = { book_id, last_read_at: read_at, chapter_index, chapter_label: chapter_label?.slice( 0, 200 ), sentence_id, sentence_part, percent, language, level }
+    const place = { book_id, last_read_at: read_at, chapter_index, sentence_id, sentence_part, percent, language, level }
     if( JSON.stringify( place ).length > 1_000 ) throw new ServiceError( `bad_request`, 400 )
     return place
 }

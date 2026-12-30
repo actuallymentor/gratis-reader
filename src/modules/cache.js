@@ -297,6 +297,22 @@ export const get_paragraph_translations = async ( paragraph_id ) => {
 }
 
 /**
+ * Deletes every saved translation of one book
+ * @param {string} book_id
+ */
+export const delete_book_translations = async ( book_id ) => {
+    const db = await open_db()
+    const index = await get_book_index( book_id )
+    if( !index?.book_hash ) return
+    await new Promise( ( resolve, reject ) => {
+        const tx = db.transaction( `translations`, `readwrite` )
+        tx.objectStore( `translations` ).delete( chapter_key_range( index.book_hash ) )
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => reject( tx.error )
+    } )
+}
+
+/**
  * Deletes a cached translation by key
  * @param {string} cache_key
  */

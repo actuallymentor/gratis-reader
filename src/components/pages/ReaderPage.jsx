@@ -216,7 +216,7 @@ export default function ReaderPage() {
     } = use_book( book_id, reading_window.ahead_word_budget )
 
     const { font_size, font_family, last_language, last_level, set_last_language, set_last_level, turbo_mode, me } = use_settings_store( useShallow( state => state ) )
-    const stopped = use_service_store( state => state.stopped )
+    const { stopped, cleared_at } = use_service_store( useShallow( ( { stopped, cleared_at } ) => ( { stopped, cleared_at } ) ) )
 
     // Language and level belong to the book; the settings only remember the last choice for the next one
     const [ reading, set_reading ] = useState( null )
@@ -230,11 +230,14 @@ export default function ReaderPage() {
     const [ originals, set_originals ] = useState( () => new Set() )
     const [ explained_id, set_explained_id ] = useState( null )
     const [ rewriting, set_rewriting ] = useState( false )
-    const [ saving_sentences, set_saving_sentences ] = useState( null )
+    const [ saving, set_saving ] = useState( null )
 
     const stage_ref = useRef( null )
     const columns_ref = useRef( null )
     const overlay_open = settings_open || choosing || !!explained_id
+
+    // Opening a book is not reading it: true when it just opened at its place, then that place, false once the reader has moved
+    const reopened_ref = useRef( false )
 
     // --- Opening the book where it was left ---
 
@@ -249,6 +252,7 @@ export default function ReaderPage() {
             const chapter = has_place ? place.chapter_index : await first_text_chapter()
             if( cancelled ) return
             set_start( has_place ? place : null )
+            reopened_ref.current = has_place
             go_to_chapter( chapter )
             // An invitation already chose the language, so it has a place without a chapter
             if( place ) set_reading( { language: place.language || last_language, level: place.level || last_level } )
@@ -281,10 +285,14 @@ export default function ReaderPage() {
     const window_key = JSON.stringify( [ book_id, current_chapter, source_language, language, level ] )
     const in_view = reading_window.content_key === window_key ? reading_window : NOTHING_IN_VIEW
 
+    // "Save this chapter" was asked for one language and level; trying another must not pay for the chapter again
+    const saving_key = JSON.stringify( [ source_language, language, level, cleared_at ] )
+    const saving_now = saving?.key === saving_key ? saving : null
+
     const { translations, eased, failing, translate_again, try_again } = use_translation( {
         all_sentences,
         eligible_sentence_ids: in_view.sentence_ids,
-        background: saving_sentences || undefined,
+        background: saving_now?.sentences,
         target_language: language,
         level,
         source_language,
@@ -346,6 +354,11 @@ export default function ReaderPage() {
         if( !is_ready || !place ) return
         const { sentence_id, sentence_part } = place
         if( sentence_id && Number( sentence_id.split( `:` )[1] ) !== current_chapter ) return
+        // An old place that only just opened must not get today's date and win from a newer one on another device
+        const spot = JSON.stringify( [ current_chapter, sentence_id, sentence_part, language, level ] )
+        if( reopened_ref.current === true ) reopened_ref.current = spot
+        if( reopened_ref.current === spot ) return
+        reopened_ref.current = false
         save_place( { book_id, chapter_index: current_chapter, chapter_label, sentence_id, sentence_part, percent, language, level } ).catch( () => {} )
     }, [ is_ready, book_id, current_chapter, chapter_label, place, percent, language, level ] )
 
@@ -571,8 +584,8 @@ export default function ReaderPage() {
             book={ reading && {
                 language, level, source_language, update_source_language, change_reading,
                 saved_count, sentence_count: chapter_sentences.length, can_save: !trouble,
-                is_saving: !!saving_sentences && saved_count < chapter_sentences.length && !trouble,
-                save_chapter: () => set_saving_sentences( chapter_sentences )
+                is_saving: saving_now?.chapter === current_chapter && saved_count < chapter_sentences.length && !trouble,
+                save_chapter: () => set_saving( { key: saving_key, chapter: current_chapter, sentences: chapter_sentences } )
             } }
         />
 

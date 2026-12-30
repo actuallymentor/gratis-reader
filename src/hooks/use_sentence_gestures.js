@@ -26,7 +26,10 @@ export const use_sentence_gestures = actions => {
     const hold = useRef( { timer: null, held: false, x: 0, y: 0 } )
     const rest_timer = useRef( null )
 
-    const cancel_hold = useCallback( () => clearTimeout( hold.current.timer ), [] )
+    const cancel_hold = useCallback( () => {
+        clearTimeout( hold.current.timer )
+        hold.current.timer = null
+    }, [] )
 
     useEffect( () => () => {
         clearTimeout( hold.current.timer )
@@ -66,9 +69,9 @@ export const use_sentence_gestures = actions => {
             onPointerUp: cancel_hold,
             onPointerCancel: cancel_hold,
             onScroll: cancel_hold,
-            // Phones would open their own text menu on top of ours
+            // Phones would open their own text menu on top of ours, some just before our own hold is up
             onContextMenu: event => {
-                if( hold.current.held ) event.preventDefault()
+                if( hold.current.held || hold.current.timer ) event.preventDefault()
             },
 
             onClick: event => {
