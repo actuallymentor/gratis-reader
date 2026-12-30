@@ -1,5 +1,42 @@
 # Changelog
 
+## [2.0.0] - 2026-12-30
+
+Reading is now by invitation. Nobody needs an OpenRouter key any more: the server has one, and the owner invites people.
+
+**Before deploying:** set the Worker secrets `OPENROUTER_API_KEY` and `OWNER_CODE`, see the README.
+
+### Added
+- Invitations: the owner makes a link per person, can switch it off or replace it, and can pick a classic, language and level that open first
+- A limit of $3 per person per month. At the limit, everything already translated stays readable, and the owner can give $3 extra
+- People page for the owner: who read when, what it cost, and one model for everyone
+- Translations are shared between readers, stored under a hash without the original text
+- Easier: rewrites one sentence a level lower
+- Save this chapter, for reading without internet
+- Continue on another device where you stopped
+- Try a paragraph on the welcome page, without an invitation
+- The language of the book can be corrected in settings
+
+### Changed
+- The reader has real pages. Swipe, use the arrows or the keyboard; past the last page comes the next chapter
+- Tap a word for its meaning, hold a sentence for the original, tap the original to go back, hold it for an explanation
+- One slim bar instead of two; the level can be changed from it
+- Levels are real steps with a limit on sentence length, and even Caveman is correct grammar
+- The level picker shows the same sentence at every level
+- Text waiting for its translation is the pale original instead of grey blocks
+- The library starts with the book you are reading
+- Buttons are deep teal, so white text on them is readable
+- Word meanings are looked up with the original sentence next to them, which makes them more accurate
+
+### Fixed
+- Chapters that share one file are all in the chapter list
+- Covers and pictures inside SVG or inside a paragraph are shown
+- A sentence that ends with a quotation mark is no longer joined to the next one
+- A sentence that fails is tried again by itself; a limit, a lost connection or a refused key is said once, in one place
+
+### Removed
+- The API key field, the model choice per reader and the cost estimates per book
+
 ## [1.29.1] - 2026-12-30
 
 ### Security

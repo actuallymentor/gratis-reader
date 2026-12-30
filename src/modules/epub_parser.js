@@ -4,17 +4,12 @@ import { split_sentences } from './sentence_splitter.js'
 // Bump when extract_chapter_content or the splitter changes shape: cached chapters are rebuilt.
 // v2: image elements carry their path inside the EPUB archive instead of the raw relative src.
 // v3: that path stays URI-encoded; epubjs decodes it once when reading from the archive.
-export const PARSER_VERSION = 3
+// v4: sentences end after their closing quote, pictures inside SVG and paragraphs, link targets, section sizes.
+export const PARSER_VERSION = 5
 
 // Book identity hashes only the archive head, which is enough to tell files apart cheaply
 export const HASH_BYTES = 8192
 
-/**
- * Parses an EPUB file and extracts metadata + content structure
- * @param {ArrayBuffer} array_buffer - The EPUB file data
- * @param {number} [timeout_ms=15000] - Max time to wait for epubjs to parse
- * @returns {Promise<Object>} { metadata, toc, spine, cover_url, book }
- */
 /**
  * Loads the epubjs module on demand: with JSZip and xmldom it is a third of the
  * bundle and only needed once a book is opened. A failed download is a network
@@ -30,6 +25,12 @@ export const load_epubjs = async () => {
     }
 }
 
+/**
+ * Parses an EPUB file and extracts metadata + content structure
+ * @param {ArrayBuffer} array_buffer - The EPUB file data
+ * @param {number} [timeout_ms=15000] - Max time to wait for epubjs to parse
+ * @returns {Promise<Object>} { metadata, toc, spine, cover_url, book }
+ */
 export const parse_epub = async ( array_buffer, timeout_ms = 15_000 ) => {
 
     const ePub = await load_epubjs()
@@ -79,16 +80,22 @@ export const parse_epub = async ( array_buffer, timeout_ms = 15_000 ) => {
 
 }
 
+// A chapter's share of the book is its share of the text. The archive already knows how big each file is.
+const section_size = ( book, url = `` ) => {
+    const path = decodeURIComponent( url ).replace( /^\//, `` )
+    return book?.archive?.zip?.files?.[path]?._data?.uncompressedSize || 1
+}
+
 /**
  * Reduces a parsed EPUB to the plain, storable structure the reader navigates with
  * @param {Object} parsed - Result of parse_epub
- * @returns {{ metadata: Object, toc: Array<{ href: string, label: string }>, spine: Array<{ href: string, url: string }> }}
+ * @returns {{ metadata: Object, toc: Array<{ href: string, label: string }>, spine: Array<{ href: string, url: string, size: number }> }}
  */
-export const book_index_from = ( { metadata, toc, spine } ) => ( {
+export const book_index_from = ( { metadata, toc, spine, book } ) => ( {
     metadata: { title: metadata.title, creator: metadata.creator, language: metadata.language },
     toc: toc.map( ( { href, label } ) => ( { href, label } ) ),
     // `url` is the section's path inside the archive; chapter images resolve against it
-    spine: spine.map( ( { href, url } ) => ( { href, url } ) )
+    spine: spine.map( ( { href, url } ) => ( { href, url, size: section_size( book, url ) } ) )
 } )
 
 // Absolute links stay as they are; anything else becomes a path inside the EPUB archive
@@ -111,13 +118,18 @@ export const resolve_archive_asset = async ( book, src ) => {
     return book.archive.createUrl( src )
 }
 
+const CONTAINER_TAGS = [
+    `div`, `section`, `article`, `span`, `main`, `aside`, `header`, `footer`, `figure`, `figcaption`, `nav`, `details`, `summary`,
+    `table`, `tbody`, `thead`, `tfoot`, `tr`
+]
+
 /**
  * Extracts text content from a single spine item as structured paragraphs/sentences
  * @param {Object} book - The epubjs Book instance
  * @param {Object} spine_item - A spine item from book.spine.spineItems
  * @param {string} book_hash - The book's unique hash
  * @param {number} chapter_index - The chapter index in the spine
- * @returns {Promise<Object>} { elements: [{ type, text, sentences, ... }] }
+ * @returns {Promise<Object>} { elements: [{ type, sentences | items | src, anchors? }] }
  */
 export const extract_chapter_content = async ( book, spine_item, book_hash, chapter_index ) => {
 
@@ -141,6 +153,38 @@ export const extract_chapter_content = async ( book, spine_item, book_hash, chap
     if( !body ) return { elements: [] }
 
     let paragraph_index = 0
+    let link_targets = []
+
+    // The number of a paragraph is part of its saved translations: never let a picture or an empty node take one
+    const to_sentences = ( text, split = split_sentences ) => {
+        const sentences = split( text ).map( ( sentence, sentence_index ) => ( {
+            id: `${ book_hash }:${ chapter_index }:${ paragraph_index }:${ sentence_index }`,
+            text: sentence
+        } ) )
+        if( sentences.length ) paragraph_index++
+        return sentences
+    }
+
+    // The table of contents can point at any id. Remember them for the next thing on the page.
+    const push_element = element => {
+        elements.push( link_targets.length ? { ...element, anchors: link_targets } : element )
+        link_targets = []
+    }
+    const note_targets = ( node, { deep } ) => {
+        const nodes = deep ? [ node, ...node.querySelectorAll( `[id], a[name]` ) ] : [ node ]
+        link_targets.push( ...nodes.map( target => target.id || target.getAttribute( `name` ) ).filter( Boolean ) )
+    }
+
+    // Relative src is resolved against the chapter's own path in the archive. Covers often sit inside an SVG.
+    const push_image = node => {
+        const src = node.getAttribute( `src` ) || node.getAttribute( `href` ) || node.getAttribute( `xlink:href` )
+        if( src ) push_element( { type: `image`, src: archive_path( src, spine_item ), alt: node.getAttribute( `alt` ) || `` } )
+    }
+
+    const push_text = ( node, type = `paragraph` ) => {
+        const sentences = to_sentences( node.textContent.trim() )
+        if( sentences.length ) push_element( { type, sentences } )
+    }
 
     // Walk through child elements
     const walk_nodes = ( parent ) => {
@@ -148,18 +192,7 @@ export const extract_chapter_content = async ( book, spine_item, book_hash, chap
         for( const node of parent.childNodes ) {
 
             if( node.nodeType === Node.TEXT_NODE ) {
-                const text = node.textContent.trim()
-                if( !text ) continue
-
-                const sentences = split_sentences( text ).map( ( text, sentence_index ) => ( {
-                    id: `${ book_hash }:${ chapter_index }:${ paragraph_index }:${ sentence_index }`,
-                    text
-                } ) )
-
-                if( sentences.length > 0 ) {
-                    elements.push( { type: `paragraph`, sentences } )
-                    paragraph_index++
-                }
+                push_text( node )
                 continue
             }
 
@@ -167,110 +200,53 @@ export const extract_chapter_content = async ( book, spine_item, book_hash, chap
 
             const tag = node.tagName.toLowerCase()
 
-            // Skip non-content tags — these should never produce translatable text
-            if( [ `script`, `style`, `noscript`, `svg`, `math`, `canvas`, `template` ].includes( tag ) ) continue
+            if( tag === `svg` ) {
+                node.querySelectorAll( `image` ).forEach( push_image )
+                continue
+            }
 
-            // Headings
+            // Skip non-content tags — these should never produce translatable text
+            if( [ `script`, `style`, `noscript`, `math`, `canvas`, `template` ].includes( tag ) ) continue
+
+            // Containers and tables: go inside, so each part becomes its own paragraph
+            if( CONTAINER_TAGS.includes( tag ) ) {
+                note_targets( node, { deep: false } )
+                walk_nodes( node )
+                continue
+            }
+
+            note_targets( node, { deep: true } )
+
+            if( tag === `img` ) {
+                push_image( node )
+                continue
+            }
+
+            // A picture inside a paragraph or heading comes before its text
+            node.querySelectorAll( `img, svg image` ).forEach( push_image )
+
+            // Headings stay in one piece
             if( /^h[1-6]$/.test( tag ) ) {
                 const text = node.textContent.trim()
-                if( text ) {
-                    elements.push( {
-                        type: `heading`,
-                        level: parseInt( tag[1] ),
-                        sentences: [ {
-                            id: `${ book_hash }:${ chapter_index }:${ paragraph_index }:0`,
-                            text
-                        } ]
-                    } )
-                    paragraph_index++
-                }
+                if( text ) push_element( { type: `heading`, level: parseInt( tag[1] ), sentences: to_sentences( text, whole => [ whole ] ) } )
                 continue
             }
 
-            // Paragraphs
-            if( tag === `p` ) {
-                const text = node.textContent.trim()
-                if( !text ) continue
-
-                const sentences = split_sentences( text ).map( ( text, sentence_index ) => ( {
-                    id: `${ book_hash }:${ chapter_index }:${ paragraph_index }:${ sentence_index }`,
-                    text
-                } ) )
-
-                if( sentences.length > 0 ) {
-                    elements.push( { type: `paragraph`, sentences } )
-                    paragraph_index++
-                }
-                continue
-            }
-
-            // Lists
+            // Lists: direct children only, querySelectorAll( 'li' ) would flatten nested lists
             if( tag === `ul` || tag === `ol` ) {
-                // Use direct children only — querySelectorAll('li') would flatten nested lists
-                const items = [ ...node.children ].filter( c => c.tagName?.toLowerCase() === `li` ).map( li => {
-                    const text = li.textContent.trim()
-                    const sentences = split_sentences( text ).map( ( text, sentence_index ) => ( {
-                        id: `${ book_hash }:${ chapter_index }:${ paragraph_index }:${ sentence_index }`,
-                        text
-                    } ) )
-                    paragraph_index++
+                const items = [ ...node.children ].filter( child => child.tagName?.toLowerCase() === `li` ).map( li => {
+                    const sentences = to_sentences( li.textContent.trim() )
+                    // An empty item has always counted: keep the numbers of the paragraphs after it
+                    if( !sentences.length ) paragraph_index++
                     return { sentences }
                 } ).filter( item => item.sentences.length > 0 )
 
-                if( items.length > 0 ) {
-                    elements.push( { type: tag === `ol` ? `ordered_list` : `unordered_list`, items } )
-                }
+                if( items.length > 0 ) push_element( { type: tag === `ol` ? `ordered_list` : `unordered_list`, items } )
                 continue
             }
 
-            // Images: relative src is resolved against the chapter's own path in the archive
-            if( tag === `img` ) {
-                const src = node.getAttribute( `src` )
-                const alt = node.getAttribute( `alt` ) || ``
-                if( src ) elements.push( { type: `image`, src: archive_path( src, spine_item ), alt } )
-                continue
-            }
+            push_text( node, tag === `blockquote` ? `blockquote` : `paragraph` )
 
-            // Blockquotes
-            if( tag === `blockquote` ) {
-                const text = node.textContent.trim()
-                if( text ) {
-                    const sentences = split_sentences( text ).map( ( text, sentence_index ) => ( {
-                        id: `${ book_hash }:${ chapter_index }:${ paragraph_index }:${ sentence_index }`,
-                        text
-                    } ) )
-                    if( sentences.length > 0 ) {
-                        elements.push( { type: `blockquote`, sentences } )
-                        paragraph_index++
-                    }
-                }
-                continue
-            }
-
-            // Tables — recurse into rows/cells so each cell becomes its own paragraph
-            if( [ `table`, `tbody`, `thead`, `tfoot`, `tr` ].includes( tag ) ) {
-                walk_nodes( node )
-                continue
-            }
-
-            // Recurse into container elements
-            if( [ `div`, `section`, `article`, `span`, `main`, `aside`, `header`, `footer`, `figure`, `figcaption`, `nav`, `details`, `summary` ].includes( tag ) ) {
-                walk_nodes( node )
-                continue
-            }
-
-            // Fallback: treat as paragraph if it has text content
-            const text = node.textContent.trim()
-            if( text ) {
-                const sentences = split_sentences( text ).map( ( text, sentence_index ) => ( {
-                    id: `${ book_hash }:${ chapter_index }:${ paragraph_index }:${ sentence_index }`,
-                    text
-                } ) )
-                if( sentences.length > 0 ) {
-                    elements.push( { type: `paragraph`, sentences } )
-                    paragraph_index++
-                }
-            }
         }
 
     }

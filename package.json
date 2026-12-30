@@ -1,6 +1,6 @@
 {
   "name": "gratis-reader",
-  "version": "1.29.1",
+  "version": "2.0.0",
   "description": "",
   "homepage": "https://github.com/actuallymentor/gratis-reader#readme",
   "bugs": {
@@ -15,11 +15,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "server": "wrangler dev --port 8787 --env-file .env.local",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint --fix src",
     "test": "npx playwright test",
-    "test:live": "LIVE_API=1 npx playwright test --grep @live",
     "test:headed": "npx playwright test --headed",
     "gutenberg": "node scripts/gutenberg.js",
     "gutenberg:variants": "node scripts/gutenberg.js --variants-only",

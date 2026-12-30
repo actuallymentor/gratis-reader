@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import styled from 'styled-components'
+import styled, { css } from 'styled-components'
 import { ChevronDown } from 'lucide-react'
 
 const Wrapper = styled.div`
@@ -27,6 +27,14 @@ const Input = styled.input`
     }
 
     &::placeholder { color: var(--text-muted); }
+
+    /* In a toolbar the value reads as a title until it is touched */
+    ${ p => p.$quiet && css`
+        &:not([aria-expanded="true"]) {
+            border-color: transparent;
+            background: transparent;
+        }
+    ` }
 `
 
 const Toggle = styled.button`
@@ -98,9 +106,10 @@ const Empty = styled.li`
  * @param {string} [props.label] - Accessible name when there is no visible <label>
  * @param {string} [props.id] - Input id, for a visible <label htmlFor>
  * @param {boolean} [props.allow_custom] - Offer the typed text when nothing matches
+ * @param {boolean} [props.quiet] - No visible field until it is opened
  * @param {Function} [props.custom_label] - Label for the custom choice, e.g. q => `Use "${ q }"`
  */
-export default function ComboBox( { value, options, on_change, placeholder = `Search…`, label, id, allow_custom = false, custom_label = q => `Use "${ q }"` } ) {
+export default function ComboBox( { value, options, on_change, placeholder = `Search…`, label, id, allow_custom = false, custom_label = q => `Use "${ q }"`, quiet = false } ) {
 
     const [ open, set_open ] = useState( false )
     const [ query, set_query ] = useState( `` )
@@ -192,6 +201,7 @@ export default function ComboBox( { value, options, on_change, placeholder = `Se
             aria-autocomplete="list"
             aria-activedescendant={ open && visible[active] ? option_id( active ) : undefined }
             autoComplete="off"
+            $quiet={ quiet }
             value={ open ? query : selected?.label || value || `` }
             placeholder={ open ? placeholder : selected?.label || placeholder }
             onClick={ () => open ? close() : open_list() }

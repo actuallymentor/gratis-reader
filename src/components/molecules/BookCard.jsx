@@ -2,6 +2,7 @@ import styled from 'styled-components'
 import { Link } from 'react-router-dom'
 import { Trash2 } from 'lucide-react'
 import ExpandingAction from '../atoms/ExpandingAction.jsx'
+import { CoverTitle } from '../atoms/ClassicCover.jsx'
 import { cover_url_for } from '../../modules/cover_urls.js'
 
 // Phones: a compact row with the cover beside the details. Wider screens: a vertical card.
@@ -52,10 +53,6 @@ const Cover = styled.div`
     width: 100%;
     aspect-ratio: 2 / 3;
     border-radius: var(--radius-s);
-    background: linear-gradient(135deg, var(--accent-light), var(--accent));
-    display: flex;
-    align-items: center;
-    justify-content: center;
     overflow: hidden;
 
     img {
@@ -64,20 +61,11 @@ const Cover = styled.div`
         object-fit: cover;
     }
 
-    @media (min-width: 600px) { border-radius: 0; }
-`
-
-const CoverPlaceholder = styled.div`
-    font-family: var(--font-heading);
-    font-size: 0.75rem;
-    color: white;
-    text-align: center;
-    padding: var(--space-xs);
-    word-break: break-word;
-
     @media (min-width: 600px) {
-        font-size: 1.2em;
-        padding: var(--space-m);
+        border-radius: 0;
+
+        /* The title that stands in for a missing cover */
+        > span { font-size: 1.125rem; }
     }
 `
 
@@ -107,6 +95,13 @@ const Author = styled.p`
     white-space: nowrap;
 `
 
+const Detail = styled.p`
+    margin-top: var(--space-xs);
+    font-size: 0.85rem;
+    line-height: 1.4;
+    color: var(--text-muted);
+`
+
 const ActionSlot = styled.div`
     position: absolute;
     right: var(--space-s);
@@ -117,9 +112,10 @@ const ActionSlot = styled.div`
  * A book in the reader's library
  * @param {Object} props
  * @param {Object} props.book - { id, title, author, cover_image }
+ * @param {string} [props.detail] - How it is being read, e.g. "Spanish · Toddler · 61%"
  * @param {Function} props.on_delete
  */
-export default function BookCard( { book, on_delete } ) {
+export default function BookCard( { book, detail, on_delete } ) {
 
     const cover_url = cover_url_for( book )
 
@@ -128,12 +124,13 @@ export default function BookCard( { book, on_delete } ) {
             <Cover>
                 { cover_url
                     ? <img src={ cover_url } alt={ book.title } />
-                    : <CoverPlaceholder>{ book.title }</CoverPlaceholder> }
+                    : <CoverTitle>{ book.title }</CoverTitle> }
             </Cover>
 
             <Info>
                 <Title>{ book.title }</Title>
                 <Author>{ book.author || `Unknown author` }</Author>
+                { detail && <Detail>{ detail }</Detail> }
             </Info>
         </OpenLink>
 

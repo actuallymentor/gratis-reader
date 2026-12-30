@@ -1,182 +1,176 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import styled from 'styled-components'
-import { use_book } from '../../hooks/use_book.js'
-import { use_translation } from '../../hooks/use_translation.js'
-import { use_reading_window } from '../../hooks/use_reading_window.js'
-import { use_turbo_lookup } from '../../hooks/use_turbo_lookup.js'
-import { use_word_lookup } from '../../hooks/use_word_lookup.js'
 import { useShallow } from 'zustand/react/shallow'
+import { ArrowLeft, ChevronLeft, ChevronRight, FileText, Languages, Menu, MessageCircleQuestion, Sprout } from 'lucide-react'
+import { use_book } from '../../hooks/use_book.js'
+import { use_glossary } from '../../hooks/use_glossary.js'
+import { use_pages } from '../../hooks/use_pages.js'
+import { use_reading_window } from '../../hooks/use_reading_window.js'
+import { use_sentence_gestures } from '../../hooks/use_sentence_gestures.js'
+import { use_translation } from '../../hooks/use_translation.js'
+import { book_percent, chapter_list, current_entry, sentences_in } from '../../modules/chapters.js'
+import { words_of } from '../../modules/glossary.js'
+import { is_same_language } from '../../modules/languages.js'
+import { is_unsure, load_place, newer_elsewhere, save_place } from '../../modules/places.js'
+import { LEVELS } from '../../modules/prompts.js'
+import { use_service_store } from '../../stores/service_store.js'
 import { use_settings_store } from '../../stores/settings_store.js'
-import { save_progress, get_progress } from '../../modules/cache.js'
-import { DEFAULT_LEVEL, LEVELS } from '../../modules/prompts.js'
-import { segment_translation_text } from '../../modules/translation_alignment.js'
-import ChapterContent from '../molecules/ChapterContent.jsx'
-import ExplanationPopover from '../molecules/ExplanationPopover.jsx'
-import TranslationInfoSheet from '../molecules/TranslationInfoSheet.jsx'
-import SettingsDrawer from '../molecules/SettingsDrawer.jsx'
-import LanguagePicker from '../molecules/LanguagePicker.jsx'
-import ComboBox from '../molecules/ComboBox.jsx'
-import LoadError from '../molecules/LoadError.jsx'
-import HelpButton from '../molecules/HelpButton.jsx'
-import Modal from '../atoms/Modal.jsx'
-import StatusPill from '../atoms/StatusPill.jsx'
 import { Button, IconButton } from '../atoms/Button.jsx'
-import { ArrowLeft, ChevronLeft, ChevronRight, FileText, Loader2, Menu, WifiOff } from 'lucide-react'
-import LevelPicker from '../molecules/LevelPicker.jsx'
-import ProgressBar from '../atoms/ProgressBar.jsx'
+import Modal from '../atoms/Modal.jsx'
 import { SkeletonParagraph } from '../atoms/Skeleton.jsx'
-import LevelBadge from '../atoms/LevelBadge.jsx'
-import { estimate_cost, format_tokens, format_cost } from '../../modules/pricing.js'
+import ChapterContent from '../molecules/ChapterContent.jsx'
+import ComboBox from '../molecules/ComboBox.jsx'
+import ExplanationPopover from '../molecules/ExplanationPopover.jsx'
+import LanguagePicker from '../molecules/LanguagePicker.jsx'
+import LevelMenu from '../molecules/LevelMenu.jsx'
+import LevelPicker from '../molecules/LevelPicker.jsx'
+import LoadError from '../molecules/LoadError.jsx'
+import ServiceNotice from '../molecules/ServiceNotice.jsx'
+import SettingsDrawer from '../molecules/SettingsDrawer.jsx'
+import WordBubble from '../molecules/WordBubble.jsx'
 
-// --- Styled Components ---
+const NOTHING_IN_VIEW = { sentence_ids: [], words: [], ahead_word_budget: 0 }
 
-const Page = styled.div`
-    min-height: 100dvh;
+// --- Layout: a slim bar, one page of text, a page number ---
+
+const Screen = styled.div`
     display: flex;
     flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
     background: var(--bg);
 `
 
 const TopBar = styled.header`
+    position: relative;
+    z-index: 10;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: var(--space-s) var(--space-l);
-    border-bottom: 1px solid var(--border);
-    position: sticky;
-    top: 0;
+    gap: 0.75rem;
+    padding: 0.375rem var(--space-m);
+    padding-top: calc(0.375rem + env(safe-area-inset-top));
     background: var(--bg-surface);
-    z-index: 10;
-    min-height: 48px;
+    border-bottom: 1px solid var(--border);
 `
 
-
-const ChapterTitle = styled.span`
-    font-size: 0.85em;
-    color: var(--text-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 50%;
+const ChapterSlot = styled.div`
+    flex: 1;
+    min-width: 0;
+    max-width: 28rem;
+    margin: 0 auto;
+    overflow-wrap: anywhere;
     text-align: center;
 `
 
+const ProgressLine = styled.div`
+    position: absolute;
+    left: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--accent);
+    transition: width 300ms ease;
+`
 
-const EMPTY_READING_WINDOW = { sentence_ids: [], words: [], ahead_word_budget: 0 }
-
-const ReadingArea = styled.main`
+// Everything inside measures itself against this box: 100cqw is exactly one page
+const Paper = styled.div`
     flex: 1;
-    max-width: 65ch;
-    width: 100%;
-    margin: 0 auto;
-    padding: var(--space-xl) var(--space-l);
-    padding-bottom: calc(var(--space-xl) + var(--reader-dock-height, 0px));
+    min-height: 0;
+    position: relative;
+    container-type: size;
+`
+
+const Stage = styled.main`
+    position: relative;
+    height: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    /* A swipe past the last page must not leave the book */
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    touch-action: pan-x;
+
+    &::-webkit-scrollbar { display: none; }
+`
+
+// Text flows into columns to the right. Column plus gap is one page wide, so every page starts at a multiple of 100cqw.
+const Columns = styled.div`
+    --column: min(65ch, 100cqw - 3rem);
+    height: 100%;
+    padding: var(--space-l) calc((100cqw - var(--column)) / 2) var(--space-m);
+    column-width: var(--column);
+    column-gap: calc(100cqw - var(--column));
+    column-fill: auto;
     /* The slider counts pixels at a 16px root; rem keeps the browser's own text size in play */
     font-size: ${ p => p.$font_size / 16 }rem;
     font-family: ${ p => p.$font_family }, system-ui, sans-serif;
     line-height: 1.8;
     letter-spacing: 0.01em;
     overflow-wrap: break-word;
+    orphans: 2;
+    widows: 2;
 `
 
-const ReaderDock = styled.div`
-    position: sticky;
-    bottom: 0;
-    z-index: 80;
-    width: 100%;
+const SnapPoint = styled.span`
+    position: absolute;
+    top: 0;
+    width: 100cqw;
+    height: 100%;
+    pointer-events: none;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
 `
 
-const BottomBar = styled.footer`
-    border-top: 1px solid var(--border);
-    padding: var(--space-m) var(--space-l) calc(var(--space-m) + env(safe-area-inset-bottom));
-    background: var(--bg-surface);
+const Message = styled.div`
+    max-width: 65ch;
+    margin: 0 auto;
+    padding: var(--space-xl) var(--space-l);
 `
 
-const NavRow = styled.div`
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-top: var(--space-s);
-`
-
-
-const ProgressText = styled.span`
-    font-size: 0.8em;
-    color: var(--text-muted);
-`
-
-const StatusRow = styled.div`
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: var(--space-s);
-`
-
-
-const TokenStats = styled.span`
-    font-size: 0.7em;
-    color: var(--text-muted);
-    display: flex;
-    gap: var(--space-s);
-    align-items: center;
-`
-
-const OfflineBanner = styled.div`
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-xs);
-
-    svg { width: 1rem; height: 1rem; }
-
-    background: var(--warning-tint);
-    color: var(--warning-text);
-    text-align: center;
-    padding: var(--space-xs) var(--space-m);
-    font-size: 0.8em;
-`
-
-const ChapterEmpty = styled.div`
+const NoText = styled( Message )`
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--space-s);
-    text-align: center;
-    padding: var(--space-2xl) var(--space-l);
+    gap: var(--space-m);
     color: var(--text-muted);
-    font-size: 0.95rem;
-    line-height: 1.5;
+    text-align: center;
 
     > svg { width: 1.5rem; height: 1.5rem; color: var(--accent); }
 `
 
-const TocSlot = styled.div`
-    flex: 1;
-    min-width: 0;
-    max-width: 22rem;
-`
-
-// --- Language Selection Modal ---
-
-
-
-
-const ModalSection = styled.div`
-    margin-bottom: var(--space-l);
-`
-
-const ModalLabelRow = styled.div`
+const PageBar = styled.footer`
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    margin-bottom: var(--space-xs);
+    justify-content: center;
+    gap: var(--space-m);
+    padding: 0.375rem var(--space-m) calc(0.375rem + env(safe-area-inset-bottom));
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+
+    span { min-width: 8rem; text-align: center; }
 `
 
-const ModalLabel = styled.label`
-    font-size: 0.9rem;
-    font-weight: 500;
+// --- First opening ---
+
+const Field = styled.div`
+    /* All five levels and the button fit a phone without scrolling */
+    margin-bottom: 0.75rem;
+
+    > label, > strong {
+        display: block;
+        margin-bottom: var(--space-xs);
+        font-size: 0.9rem;
+        font-weight: 500;
+    }
+`
+
+const Hint = styled.p`
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    line-height: 1.35;
 `
 
 const ModalActions = styled.div`
@@ -184,673 +178,454 @@ const ModalActions = styled.div`
     flex-wrap: wrap;
     justify-content: space-between;
     gap: var(--space-s);
-    margin-top: var(--space-l);
+    margin-top: 0.75rem;
 `
 
+const with_member = ( set, member ) => new Set( [ ...set, member ] )
+const without_member = ( set, member ) => new Set( [ ...set ].filter( candidate => candidate !== member ) )
 
-// --- Chapter TOC Dropdown ---
-
-
-// --- Component ---
+const use_is_online = () => {
+    const [ is_online, set_is_online ] = useState( navigator.onLine )
+    useEffect( () => {
+        const update = () => set_is_online( navigator.onLine )
+        window.addEventListener( `online`, update )
+        window.addEventListener( `offline`, update )
+        return () => {
+            window.removeEventListener( `online`, update )
+            window.removeEventListener( `offline`, update )
+        }
+    }, [] )
+    return is_online
+}
 
 /**
- * Renders the translated book reader and its chapter controls.
+ * The reader: one translated page at a time
  * @returns {JSX.Element|null}
  */
 export default function ReaderPage() {
 
     const { book_id } = useParams()
     const navigate = useNavigate()
+    const is_online = use_is_online()
 
-    const [ reading_window, set_reading_window ] = useState( EMPTY_READING_WINDOW )
-
-    // Book loading
+    const [ reading_window, set_reading_window ] = useState( NOTHING_IN_VIEW )
     const {
-        book_meta, chapters, spine, current_chapter, current_chapter_content,
-        ahead_chapters_content,
-        go_to_chapter, next_chapter, prev_chapter, progress,
-        loading, chapter_loading, chapter_error, retry_chapter, source_language, resolve_asset
+        book_meta, chapters: toc, spine, current_chapter, current_chapter_content, ahead_chapters_content,
+        go_to_chapter, first_text_chapter, loading, chapter_loading, chapter_error, retry_chapter,
+        source_language, update_source_language, resolve_asset
     } = use_book( book_id, reading_window.ahead_word_budget )
 
-    // Settings
-    const { font_size, font_family, last_language, last_level, set_last_language, set_last_level, model, turbo_mode } = use_settings_store( useShallow( ( {
-        font_size, font_family, last_language, last_level, set_last_language, set_last_level, model, turbo_mode
-    } ) => ( { font_size, font_family, last_language, last_level, set_last_language, set_last_level, model, turbo_mode } ) ) )
+    const { font_size, font_family, last_language, last_level, set_last_language, set_last_level, turbo_mode, me } = use_settings_store( useShallow( state => state ) )
+    const { stopped, cleared_at } = use_service_store( useShallow( ( { stopped, cleared_at } ) => ( { stopped, cleared_at } ) ) )
 
-    // A previous chapter/language window must never authorize lookups in the new context.
-    const window_key = JSON.stringify( [ book_id, current_chapter, source_language, last_language, last_level ] )
-    const active_window = reading_window.content_key === window_key ? reading_window : EMPTY_READING_WINDOW
+    // Language and level belong to the book; the settings only remember the last choice for the next one
+    const [ reading, set_reading ] = useState( null )
+    const [ choosing, set_choosing ] = useState( false )
+    const { language = null, level = null } = reading || {}
 
-    // UI state
+    const [ start, set_start ] = useState( null )
     const [ settings_open, set_settings_open ] = useState( false )
-    const [ show_language_modal, set_show_language_modal ] = useState( false )
-    const [ language_chosen, set_language_chosen ] = useState( false )
-    const [ explanation_data, set_explanation_data ] = useState( null )
-    const [ translation_selection, set_translation_selection ] = useState( null )
-    const [ is_offline, set_is_offline ] = useState( !navigator.onLine )
-    const reading_area_ref = useRef( null )
-    const reader_dock_ref = useRef( null )
-    const selected_word_element_ref = useRef( null )
+    const [ selection, set_selection ] = useState( null )
+    const [ rested_word, set_rested_word ] = useState( null )
+    const [ originals, set_originals ] = useState( () => new Set() )
+    const [ explained_id, set_explained_id ] = useState( null )
+    const [ rewriting, set_rewriting ] = useState( false )
+    const [ saving, set_saving ] = useState( null )
 
-    // Check if user has already chosen a language for this book
+    const stage_ref = useRef( null )
+    const columns_ref = useRef( null )
+    const overlay_open = settings_open || choosing || !!explained_id
+
+    // The last known spot in the text, `reopened` until the page shows it, or null in a book that is new here
+    const spot_ref = useRef( null )
+
+    // --- Opening the book where it was left ---
+
     useEffect( () => {
-        let mounted = true
 
-        if( !loading && book_meta && !language_chosen ) {
-            // Check saved progress for this book
-            get_progress( book_id ).then( saved => {
-                if( !mounted ) return
-                if( saved?.chapter_index !== undefined ) {
-                    // Returning reader — restore position
-                    go_to_chapter( saved.chapter_index )
-                    set_language_chosen( true )
-                } else {
-                    // First time — show language modal
-                    set_show_language_modal( true )
-                }
-            } ).catch( () => {
-                // IndexedDB may fail — fall back to showing language modal
-                if( mounted ) set_show_language_modal( true )
-            } )
+        if( loading || !book_meta || !spine.length || reading || choosing ) return
+        let cancelled = false
+
+        const open_at_place = async () => {
+            const place = await load_place( book_id ).catch( () => undefined )
+            const has_place = Number.isInteger( place?.chapter_index )
+            const chapter = has_place ? place.chapter_index : await first_text_chapter()
+            if( cancelled ) return
+            set_start( has_place ? place : null )
+            spot_ref.current = has_place ? `reopened` : null
+            go_to_chapter( chapter )
+            // An invitation already chose the language, so it has a place without a chapter
+            if( place ) set_reading( { language: place.language || last_language, level: place.level || last_level } )
+            else set_choosing( true )
         }
 
+        open_at_place()
         return () => {
-            mounted = false 
+            cancelled = true
         }
-    }, [ loading, book_meta, book_id, language_chosen, go_to_chapter ] )
 
-    // Helper: extract sentences from chapter content
-    const extract_sentences = ( content ) => {
-        if( !content?.elements ) return []
-        const sentences = []
-        for( const el of content.elements ) {
-            if( el.sentences ) {
-                const context = el.sentences.map( s => s.text ).join( ` ` )
-                for( const s of el.sentences ) sentences.push( { ...s, context } )
-            }
-            if( el.items ) {
-                for( const item of el.items ) {
-                    const context = item.sentences.map( s => s.text ).join( ` ` )
-                    for( const s of item.sentences ) sentences.push( { ...s, context } )
-                }
-            }
-        }
-        return sentences
-    }
+    // The last language and level are only a starting point: changing them must not reopen the book
+    }, [ loading, book_meta, spine, book_id, reading, choosing, first_text_chapter, go_to_chapter ] )
 
-    const current_chapter_sentences = useMemo(
-        () => extract_sentences( current_chapter_content ),
-        [ current_chapter_content ]
+    useEffect( () => {
+        if( loading || book_meta ) return
+        toast.error( `That book is no longer in your library` )
+        navigate( `/library`, { replace: true } )
+    }, [ loading, book_meta, navigate ] )
+
+    // --- Translating what is on the page ---
+
+    const chapter_sentences = useMemo( () => sentences_in( current_chapter_content ), [ current_chapter_content ] )
+    const all_sentences = useMemo(
+        () => [ ...chapter_sentences, ...ahead_chapters_content.flatMap( sentences_in ) ],
+        [ chapter_sentences, ahead_chapters_content ]
     )
 
-    // Parsing supplies possible read-ahead; only the measured word window authorizes translation.
-    const all_sentences = useMemo( () => {
-        const ahead = ahead_chapters_content.flatMap( extract_sentences )
-        return [ ...current_chapter_sentences, ...ahead ]
-    }, [ current_chapter_sentences, ahead_chapters_content ] )
+    // What was in view in another chapter or language must not be translated in this one
+    const window_key = JSON.stringify( [ book_id, current_chapter, source_language, language, level ] )
+    const in_view = reading_window.content_key === window_key ? reading_window : NOTHING_IN_VIEW
 
-    // Translation hook
-    const {
-        translations,
-        retranslate_sentence,
-        is_translating,
-        token_usage,
-        record_token_usage
-    } = use_translation( {
+    // "Save this chapter" was asked for one language and level; trying another must not pay for the chapter again
+    const saving_key = JSON.stringify( [ source_language, language, level, cleared_at ] )
+    const saving_now = saving?.key === saving_key ? saving : null
+
+    const { translations, eased, failing, translate_again, try_again } = use_translation( {
         all_sentences,
-        eligible_sentence_ids: active_window.sentence_ids,
-        target_language: language_chosen ? last_language : null,
-        level: language_chosen ? last_level : null,
+        eligible_sentence_ids: in_view.sentence_ids,
+        background: saving_now?.sentences,
+        target_language: language,
+        level,
         source_language,
-        book_id,
-        is_online: !is_offline
+        is_online
+    } )
+    const glossary = use_glossary( { source_language, target_language: language, is_online } )
+
+    const trouble = !is_online ? `offline` : stopped || ( failing ? `failing` : null )
+    const sentence_by_id = useMemo( () => new Map( all_sentences.map( sentence => [ sentence.id, sentence ] ) ), [ all_sentences ] )
+
+    // --- Pages ---
+
+    const is_ready = !!reading && !!current_chapter_content?.elements?.length
+    const content_key = is_ready ? `${ book_id }:${ current_chapter }` : null
+
+    const open_at = useCallback( ( chapter, target ) => {
+        if( chapter < 0 || chapter >= spine.length ) return
+        set_start( target )
+        go_to_chapter( chapter )
+    }, [ spine, go_to_chapter ] )
+
+    const { page, pages, place, turn, go_to } = use_pages( {
+        stage_ref, columns_ref, content_key, start,
+        reflow_keys: [ translations, originals, font_size, font_family ],
+        on_past_end: () => open_at( current_chapter + 1, null ),
+        on_past_start: () => open_at( current_chapter - 1, { page: `last` } )
     } )
 
-    const selected_sentence = useMemo(
-        () => current_chapter_sentences.find(
-            sentence => sentence.id === translation_selection?.sentence_id
-        ) || null,
-        [ current_chapter_sentences, translation_selection ]
-    )
-    const selected_translation = selected_sentence
-        ? translations[selected_sentence.id]
-        : null
-    const { lookup_word, lookup_words, get_lookup_state } = use_word_lookup( {
-        source_language,
-        target_language: last_language,
-        sentence_context: selected_translation || ``,
-        cache_by_context: true,
-        on_usage: record_token_usage,
-        is_online: !is_offline
-    } )
-    const selected_translation_segments = useMemo(
-        () => segment_translation_text( selected_translation ),
-        [ selected_translation ]
-    )
-    const latest_word_lookup = translation_selection?.word
-        ? get_lookup_state( translation_selection.word )
-        : null
-    // get_lookup_state returns a fresh object per render; keep the reference while its values hold
-    // so the memoised chapter body and selected sentence skip unrelated re-renders.
-    const selected_word_lookup_ref = useRef( null )
-    const previous_word_lookup = selected_word_lookup_ref.current
-    const word_lookup_unchanged = previous_word_lookup && latest_word_lookup
-        && Object.keys( latest_word_lookup ).every( key => previous_word_lookup[key] === latest_word_lookup[key] )
-    selected_word_lookup_ref.current = word_lookup_unchanged ? previous_word_lookup : latest_word_lookup
-    const selected_word_lookup = selected_word_lookup_ref.current
-
-    const word_by_word_segments = selected_translation_segments.map( segment => {
-        if( !segment.is_word ) return segment
-
-        return {
-            ...segment,
-            ...get_lookup_state( segment.text ),
-            selected: segment.word_index === translation_selection?.word_index
-        }
-    } )
-    const word_by_word_loading = word_by_word_segments.some(
-        segment => segment.is_word
-            && !segment.content
-            && !segment.error
-            && segment.can_lookup
-    )
-
-    useEffect( () => {
-        if( !translation_selection?.word || !selected_translation ) return
-
-        const tap_controller = new AbortController()
-        lookup_word( translation_selection.word, { signal: tap_controller.signal } )
-
-        return () => tap_controller.abort()
-    }, [ translation_selection, selected_translation, lookup_word ] )
-
-    useEffect( () => {
-        if( !selected_sentence || !selected_translation ) return
-
-        const queue_controller = new AbortController()
-        const word_segments = selected_translation_segments.filter( segment => segment.is_word )
-
-        // The tapped-word effect runs first; the rest of the sentence arrives in one request.
-        lookup_words( word_segments.map( segment => segment.text ), { signal: queue_controller.signal } )
-            .catch( () => {} )
-
-        return () => queue_controller.abort()
-    }, [
-        selected_sentence,
-        selected_translation,
-        selected_translation_segments,
-        lookup_words
-    ] )
+    // A chapter without text has no pages of its own, but turning still has to work
+    const turn_page = useCallback( direction => {
+        if( is_ready ) return turn( direction )
+        if( !chapter_loading ) open_at( current_chapter + direction, direction < 0 ? { page: `last` } : null )
+    }, [ is_ready, turn, chapter_loading, open_at, current_chapter ] )
 
     use_reading_window( {
         content_key: window_key,
-        enabled: language_chosen && !loading && !chapter_loading,
-        reading_area_ref,
-        reader_dock_ref,
+        enabled: is_ready,
+        stage_ref,
         all_sentences,
         translations,
+        text_size: `${ font_size } ${ font_family }`,
         on_change: set_reading_window
     } )
 
-    use_turbo_lookup( {
-        enabled: turbo_mode && language_chosen && !loading && !chapter_loading
-            && !is_offline && !settings_open && !explanation_data,
-        words: active_window.words,
-        lookup_words
-    } )
+    const chapters = useMemo( () => chapter_list( toc, spine ), [ toc, spine ] )
+    const chapter_options = useMemo( () => chapters.map( ( { label }, index ) => ( { value: String( index ), label } ) ), [ chapters ] )
+    const chapter_entry = current_entry( chapters, current_chapter, current_chapter_content?.elements, place?.sentence_id )
+    const chapter_label = chapters[chapter_entry]?.label || book_meta?.title || ``
+    const percent = book_percent( spine, current_chapter, is_ready ? ( page + 1 ) / pages : 0 )
 
-    // Save progress on chapter change
-    useEffect( () => {
-        if( book_id && language_chosen ) {
-            save_progress( {
-                book_id,
-                chapter_index: current_chapter,
-                scroll_position: 0,
-                last_read_at: new Date().toISOString()
-            } ).catch( () => {} )
-        }
-    }, [ book_id, current_chapter, language_chosen ] )
-
-    // Save progress on tab close / navigation away
-    useEffect( () => {
-        if( !book_id || !language_chosen ) return
-
-        const handle_unload = () => {
-            // Use synchronous-friendly approach: save_progress is async but
-            // we fire-and-forget here since the page is unloading
-            save_progress( {
-                book_id,
-                chapter_index: current_chapter,
-                scroll_position: 0,
-                last_read_at: new Date().toISOString()
-            } ).catch( () => {} )
-        }
-
-        window.addEventListener( `pagehide`, handle_unload )
-        return () => window.removeEventListener( `pagehide`, handle_unload )
-    }, [ book_id, current_chapter, language_chosen ] )
-
-    // Online/offline detection
-    useEffect( () => {
-        const go_online = () => set_is_offline( false )
-        const go_offline = () => set_is_offline( true )
-        window.addEventListener( `online`, go_online )
-        window.addEventListener( `offline`, go_offline )
-        return () => {
-            window.removeEventListener( `online`, go_online )
-            window.removeEventListener( `offline`, go_offline )
-        }
-    }, [] )
-
-    // Keyboard navigation — disabled when any overlay is open
-    useEffect( () => {
-        const handle_key = ( e ) => {
-
-            // Let the active overlay own Escape. Clearing the underlying word
-            // selection here would make one key press dismiss two UI layers.
-            const overlay_open = settings_open || explanation_data || show_language_modal
-
-            if( e.key === `Escape` && translation_selection && !overlay_open ) {
-                set_translation_selection( null )
-                return
-            }
-
-            // Don't navigate when an overlay is open
-            if( e.key === `ArrowLeft` && !overlay_open ) prev_chapter()
-            if( e.key === `ArrowRight` && !overlay_open ) next_chapter()
-            if( e.key === `Escape` && !overlay_open ) navigate( `/library` )
-
-        }
-        window.addEventListener( `keydown`, handle_key )
-        return () => window.removeEventListener( `keydown`, handle_key )
-    }, [
-        prev_chapter,
-        next_chapter,
-        navigate,
-        settings_open,
-        explanation_data,
-        show_language_modal,
-        translation_selection
-    ] )
-
-    const select_translation_word = useCallback( ( { sentence_id, word_index, word, element } ) => {
-        selected_word_element_ref.current = element
-        set_translation_selection( { sentence_id, word_index, word } )
-    }, [] )
-
-    const close_translation_sheet = useCallback( () => {
-        selected_word_element_ref.current = null
-        set_translation_selection( null )
-    }, [] )
-
-    const select_word_by_word = useCallback( ( segment ) => {
-        if( !selected_sentence || !segment?.is_word ) return
-
-        const word_element = reading_area_ref.current?.querySelector(
-            `[data-sentence-id="${ CSS.escape( selected_sentence.id ) }"] [data-translation-word-index="${ segment.word_index }"]`
-        ) || undefined
-
-        select_translation_word( {
-            sentence_id: selected_sentence.id,
-            word_index: segment.word_index,
-            word: segment.text,
-            element: word_element
-        } )
-    }, [ selected_sentence, select_translation_word ] )
-
-    const handle_retranslate_sentence = useCallback( async ( { sentence_id } ) => {
-        const result = await retranslate_sentence( { sentence_id } )
-        if( !result ) return null
-
-        // The refreshed translation may no longer have the selected token index.
-        close_translation_sheet()
-
-        set_explanation_data( current => {
-            if( current?.sentence_id !== sentence_id ) return current
-            return {
-                ...current,
-                translated: result.translated,
-                refresh_key: ( current.refresh_key || 0 ) + 1
-            }
-        } )
-
-        return result
-    }, [ retranslate_sentence, close_translation_sheet ] )
-
-    // Swipe navigation for mobile
-    const touch_start_ref = useRef( null )
-
-    const handle_touch_start = useCallback( ( e ) => {
-        touch_start_ref.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
-    }, [] )
-
-    const handle_touch_end = useCallback( ( e ) => {
-        if( !touch_start_ref.current ) return
-
-        const dx = e.changedTouches[0].clientX - touch_start_ref.current.x
-        const dy = e.changedTouches[0].clientY - touch_start_ref.current.y
-
-        // Only trigger if horizontal swipe is dominant and long enough
-        if( Math.abs( dx ) > 80 && Math.abs( dx ) > Math.abs( dy ) * 1.5 ) {
-            if( dx > 0 ) prev_chapter()
-            else next_chapter()
-        }
-
-        touch_start_ref.current = null
-    }, [ prev_chapter, next_chapter ] )
-
-    // Tap-edge navigation: clicking the left/right 12% of the reading area navigates chapters
-    const handle_edge_click = useCallback( ( e ) => {
-
-        // Skip if the click target is a sentence or interactive element
-        const { target } = e
-        if( target.closest( `[data-sentence-id]` ) || target.closest( `button` ) || target.closest( `a` ) ) return
-
-        const rect = reading_area_ref.current.getBoundingClientRect()
-        const x_ratio = ( e.clientX - rect.left ) / rect.width
-
-        if( x_ratio < 0.12 ) prev_chapter()
-        else if( x_ratio > 0.88 ) next_chapter()
-
-    }, [ prev_chapter, next_chapter ] )
-
-    // Keep fixed reader utilities above the complete reader dock as it changes height.
-    useEffect( () => {
-        const dock = reader_dock_ref.current
-        if( !dock ) return
-
-        const root = document.documentElement
-        const update_dock_height = () => {
-            root.style.setProperty( `--reader-dock-height`, `${ dock.offsetHeight }px` )
-        }
-
-        update_dock_height()
-
-        const observer = typeof ResizeObserver === `undefined`
-            ? null
-            : new ResizeObserver( update_dock_height )
-
-        observer?.observe( dock )
-        window.addEventListener( `resize`, update_dock_height )
-
-        return () => {
-            observer?.disconnect()
-            window.removeEventListener( `resize`, update_dock_height )
-            root.style.removeProperty( `--reader-dock-height` )
-        }
-    }, [ loading, show_language_modal ] )
-
-    // Keep the selected word visible after the sheet changes the dock height.
-    useEffect( () => {
-        if( !translation_selection || !selected_word_element_ref.current ) return
-
-        let second_frame = null
-        const first_frame = requestAnimationFrame( () => {
-            second_frame = requestAnimationFrame( () => {
-                selected_word_element_ref.current?.scrollIntoView( {
-                    block: `nearest`,
-                    inline: `nearest`
-                } )
-            } )
-        } )
-
-        return () => {
-            cancelAnimationFrame( first_frame )
-            if( second_frame ) cancelAnimationFrame( second_frame )
-        }
-    }, [ translation_selection ] )
-
-    const explain_selected_translation = useCallback( () => {
-        if( !selected_sentence || !selected_translation ) return
-
-        set_explanation_data( {
-            sentence_id: selected_sentence.id,
-            original: selected_sentence.text,
-            translated: selected_translation
-        } )
-    }, [ selected_sentence, selected_translation ] )
-
-    // Scroll to top and close fragment-specific UI on chapter change
-    useEffect( () => {
-        if( reading_area_ref.current ) {
-            reading_area_ref.current.scrollTo( 0, 0 )
-        }
-        window.scrollTo( 0, 0 )
-        set_explanation_data( null )
-        close_translation_sheet()
-    }, [ current_chapter, close_translation_sheet ] )
-
-    // Close fragment-specific UI when language or level changes (stale content)
-    useEffect( () => {
-        set_explanation_data( null )
-        close_translation_sheet()
-    }, [ last_language, last_level, close_translation_sheet ] )
-
-    // Get level info for badge
-    const level_info = LEVELS.find( l => l.code === last_level ) || DEFAULT_LEVEL
-
-    // Match TOC entries to spine items by href (strip hash fragments); the reader re-renders often.
-    const toc_labels = useMemo( () => {
-        const labels_by_href = new Map()
-        // Several TOC entries can point into one file; the first one names the chapter.
-        chapters.forEach( c => {
-            const href = c.href?.split( `#` )[0]
-            if( !labels_by_href.has( href ) ) labels_by_href.set( href, c.label )
-        } )
-        return spine.map( spine_item => labels_by_href.get( spine_item?.href?.split( `#` )[0] ) )
-    }, [ spine, chapters ] )
-
-    const toc_options = useMemo(
-        () => spine.map( ( _, i ) => ( { value: String( i ), label: toc_labels[i] || `Section ${ i + 1 }` } ) ),
-        [ spine, toc_labels ]
-    )
-
-    const translated_sentence_count = useMemo(
-        () => current_chapter_sentences.filter( sentence => translations[sentence.id] ).length,
-        [ current_chapter_sentences, translations ]
-    )
-    const translation_sentence_count = current_chapter_sentences.length
-    const current_chapter_translating = is_translating
-        && translated_sentence_count < translation_sentence_count
-
-    // --- Book not found — redirect to library ---
-
-    useEffect( () => {
-        if( !loading && !book_meta ) {
-            toast.error( `That book is no longer in your library` )
-            navigate( `/library`, { replace: true } )
-        }
-    }, [ loading, book_meta, navigate ] )
-
-    if( !loading && !book_meta ) {
-        return null
+    const choose_chapter = value => {
+        const { index, anchor } = chapters[Number( value )]
+        const target = anchor ? { anchor } : null
+        if( index === current_chapter ) go_to( target )
+        else open_at( index, target )
     }
 
-    // --- Loading state ---
+    // Remember the place. While a chapter loads, `place` still belongs to the previous one.
+    useEffect( () => {
+        if( !is_ready || !place ) return
+        const { sentence_id, sentence_part, page: picture_page } = place
+        if( sentence_id && Number( sentence_id.split( `:` )[1] ) !== current_chapter ) return
+        // Only moving counts as reading. An old place that just opened must not get today's date and win from another device.
+        const spot = JSON.stringify( [ current_chapter, sentence_id, sentence_part, picture_page, language, level ] )
+        const before = spot_ref.current
+        spot_ref.current = spot
+        if( before === `reopened` || before === spot ) return
+        save_place( { book_id, chapter_index: current_chapter, chapter_label, sentence_id, sentence_part, page: picture_page, percent, language, level, ...before ? {} : { unread: true } } ).catch( () => {} )
+    }, [ is_ready, book_id, current_chapter, chapter_label, place, percent, language, level ] )
 
-    if( loading ) return <Page>
+    // Back in an app that stayed open: go to where another device got in the meantime
+    useEffect( () => {
+        if( !is_ready ) return
+        let cancelled = false
+        const catch_up = async () => {
+            if( document.hidden ) return
+            const newer = await newer_elsewhere( book_id, () => !cancelled )
+            if( !newer ) return
+            spot_ref.current = `reopened`
+            set_reading( { language: newer.language || language, level: newer.level || level } )
+            if( newer.chapter_index === current_chapter ) go_to( newer )
+            else open_at( newer.chapter_index, newer )
+        }
+        // The server was too slow, or out of reach, when the book opened
+        if( is_unsure( book_id ) ) catch_up()
+        document.addEventListener( `visibilitychange`, catch_up )
+        window.addEventListener( `online`, catch_up )
+        return () => {
+            cancelled = true
+            document.removeEventListener( `visibilitychange`, catch_up )
+            window.removeEventListener( `online`, catch_up )
+        }
+    }, [ is_ready, book_id, current_chapter, language, level, go_to, open_at ] )
+
+    // --- Touching the text ---
+
+    const close_bubble = useCallback( () => {
+        set_selection( null )
+        set_rested_word( null )
+    }, [] )
+
+    // Whatever was open belongs to the page it was opened on
+    useEffect( close_bubble, [ page, current_chapter, language, level, close_bubble ] )
+    useEffect( () => set_originals( new Set() ), [ current_chapter, language, level ] )
+
+    const describe_word = element => {
+        const { sentenceId: sentence_id } = element.closest( `[data-sentence-id]` ).dataset
+        const { translationWord: word, translationWordIndex: word_index } = element.dataset
+        return { sentence_id, word, word_index: Number( word_index ), element }
+    }
+    const look_up = ( { sentence_id, word }, whole_sentence ) => {
+        const sentence = { translated: translations[sentence_id], original: sentence_by_id.get( sentence_id )?.text }
+        glossary.lookup( [ word ], sentence, true )
+        // The next word you tap is usually in the same sentence
+        if( whole_sentence ) glossary.lookup( words_of( sentence.translated ), sentence )
+    }
+
+    const show_original = sentence_id => {
+        close_bubble()
+        set_originals( current => with_member( current, sentence_id ) )
+    }
+    const show_translation = sentence_id => set_originals( current => without_member( current, sentence_id ) )
+    const explain = sentence_id => {
+        close_bubble()
+        set_explained_id( sentence_id )
+    }
+
+    const gestures = use_sentence_gestures( {
+        select_word: element => {
+            const word = describe_word( element )
+            set_rested_word( null )
+            if( selection?.element === element ) return set_selection( null )
+            set_selection( word )
+            look_up( word, true )
+        },
+        rest_on_word: element => {
+            const word = element && !selection ? describe_word( element ) : null
+            set_rested_word( word )
+            if( word ) look_up( word, false )
+        },
+        tap_original: show_translation,
+        // Hold a translation to see the original; hold the original to have it explained
+        hold_sentence: sentence_id => {
+            if( !translations[sentence_id] ) return
+            if( originals.has( sentence_id ) ) explain( sentence_id )
+            else show_original( sentence_id )
+        },
+        tap_empty: direction => {
+            if( selection ) return close_bubble()
+            if( direction ) turn_page( direction )
+        }
+    } )
+
+    // Turbo Mode: have the meanings ready before they are tapped
+    useEffect( () => {
+        if( !glossary ) return
+        if( !turbo_mode || trouble || overlay_open ) return glossary.warm( [] )
+        const by_sentence = {}
+        in_view.words.filter( word => word.context ).forEach( word => ( by_sentence[word.sentence_id] ||= [] ).push( word ) )
+        glossary.warm( Object.entries( by_sentence ).map( ( [ sentence_id, words ] ) => ( {
+            words: words.map( ( { text } ) => text ), translated: words[0].context, original: sentence_by_id.get( sentence_id )?.text
+        } ) ) )
+    }, [ glossary, turbo_mode, trouble, overlay_open, in_view.words, sentence_by_id ] )
+
+    // --- One sentence, easier ---
+
+    const easier_level = LEVELS[LEVELS.findIndex( ( { code } ) => code === level ) - 1]
+
+    const rewrite = async ( sentence_id, options ) => {
+        set_rewriting( true )
+        const translated = await translate_again( sentence_by_id.get( sentence_id ), options )
+        set_rewriting( false )
+        if( !translated ) toast.error( `That did not work. The sentence stays as it was.` )
+        else close_bubble()
+        return translated
+    }
+
+    // --- Keys ---
+
+    useEffect( () => {
+        const press_key = event => {
+            if( overlay_open || event.altKey || event.ctrlKey || event.metaKey ) return
+            // Typing in the chapter search, or using a button, is not turning a page
+            if( event.target.closest( `input, textarea, select, dialog` ) ) return
+            if( event.key === ` ` && event.target.closest( `button, a, [role="button"]` ) ) return
+            if( event.key === `Escape` ) {
+                selection?.element.focus()
+                return close_bubble()
+            }
+            const direction = { ArrowRight: 1, PageDown: 1, ' ': event.shiftKey ? -1 : 1, ArrowLeft: -1, PageUp: -1 }[event.key]
+            if( !direction ) return
+            event.preventDefault()
+            turn_page( direction )
+        }
+        window.addEventListener( `keydown`, press_key )
+        return () => window.removeEventListener( `keydown`, press_key )
+    }, [ overlay_open, selection, turn_page, close_bubble ] )
+
+    // --- Rendering ---
+
+    if( !loading && !book_meta ) return null
+
+    const change_reading = change => {
+        const next = { language: language || last_language, level: level || last_level, ...change }
+        set_last_language( next.language )
+        set_last_level( next.level )
+        if( reading ) set_reading( next )
+    }
+
+    const start_reading = () => {
+        set_choosing( false )
+        set_reading( { language: last_language, level: last_level } )
+    }
+
+    const bubble_word = overlay_open ? null : selection || rested_word
+    const bubble_state = bubble_word && glossary?.state_of( bubble_word.word, translations[bubble_word.sentence_id] || `` )
+    const no_meaning = trouble ? `Not saved on this device` : `No meaning found`
+    const explained = explained_id && sentence_by_id.get( explained_id )
+    const saved_count = chapter_sentences.filter( ( { id } ) => translations[id] ).length
+
+    return <Screen>
+
         <TopBar>
             <IconButton label="Back to library" icon={ <ArrowLeft strokeWidth={ 1.5 } /> } onClick={ () => navigate( `/library` ) } />
-            <ChapterTitle>Loading...</ChapterTitle>
-            <div style={ { width: `2rem` } } />
-        </TopBar>
-        <ReadingArea $font_size={ font_size } $font_family={ font_family }>
-            <SkeletonParagraph lines={ 4 } />
-            <SkeletonParagraph lines={ 5 } />
-            <SkeletonParagraph lines={ 3 } />
-        </ReadingArea>
-    </Page>
-
-    // --- Language selection modal ---
-
-    if( show_language_modal ) return <Page>
-        <Modal title="Choose Your Language" width="30rem">
-            <ModalSection>
-                <ModalLabelRow>
-                    <ModalLabel htmlFor="first-open-language">Target language</ModalLabel>
-                </ModalLabelRow>
-                <LanguagePicker id="first-open-language" value={ last_language } on_change={ set_last_language } />
-            </ModalSection>
-
-            <ModalSection>
-                <ModalLabelRow>
-                    <ModalLabel as="span">Proficiency level</ModalLabel>
-                    <HelpButton title="Choosing a proficiency level" topic="proficiency levels">
-                        <p>The level decides how much each sentence is simplified before it is translated. Caveman and Toddler use very short, concrete sentences; Adult keeps the author's full style.</p>
-                        <p>Pick the level where you understand most words without looking them up. You can change it any time in Settings; translations at each level are cached separately.</p>
-                    </HelpButton>
-                </ModalLabelRow>
-                <LevelPicker value={ last_level } on_change={ set_last_level } />
-            </ModalSection>
-
-            <ModalActions>
-                <Button variant="quiet" icon={ <ArrowLeft strokeWidth={ 1.5 } /> } onClick={ () => navigate( `/library` ) }>
-                    Back to library
-                </Button>
-                <Button variant="primary" data-autofocus onClick={ () => {
-                    set_show_language_modal( false )
-                    set_language_chosen( true )
-                } }
-                >
-                    Start Reading
-                </Button>
-            </ModalActions>
-        </Modal>
-    </Page>
-
-    const chapter_title = toc_labels[current_chapter]
-        || book_meta?.title
-        || `Chapter ${ current_chapter + 1 }`
-
-    return <Page>
-
-        { is_offline && <OfflineBanner role="status">
-            <WifiOff strokeWidth={ 1.5 } aria-hidden="true" />
-            Offline — showing cached translations
-        </OfflineBanner> }
-
-        <TopBar>
-            <IconButton label="Back to library" icon={ <ArrowLeft strokeWidth={ 1.5 } /> } onClick={ () => navigate( `/library` ) } />
-
-            {   }
-            { chapters.length > 1
-                ? <TocSlot>
-                    <ComboBox
-                        label="Chapter"
-                        value={ String( current_chapter ) }
-                        options={ toc_options }
-                        on_change={ value => go_to_chapter( Number( value ) ) }
-                        placeholder="Search chapters…"
-                    />
-                </TocSlot>
-                : <ChapterTitle>{ chapter_title }</ChapterTitle> }
-
+            <ChapterSlot>
+                { !loading && <ComboBox
+                    label="Chapter"
+                    value={ String( Math.max( 0, chapter_entry ) ) }
+                    options={ chapter_options }
+                    on_change={ choose_chapter }
+                    placeholder="Search chapters…"
+                    quiet
+                /> }
+            </ChapterSlot>
+            { reading && <LevelMenu value={ level } on_change={ next => change_reading( { level: next } ) } /> }
             <IconButton label="Settings" icon={ <Menu strokeWidth={ 1.5 } /> } onClick={ () => set_settings_open( true ) } />
+            <ProgressLine role="progressbar" aria-label="Book progress" aria-valuenow={ percent } aria-valuemin={ 0 } aria-valuemax={ 100 } style={ { width: `${ percent }%` } } />
         </TopBar>
 
-        <ReadingArea
-            ref={ reading_area_ref }
-            $font_size={ font_size }
-            $font_family={ font_family }
-            onTouchStart={ handle_touch_start }
-            onTouchEnd={ handle_touch_end }
-            onClick={ handle_edge_click }
-        >
+        <Paper>
+            { is_ready && <Stage ref={ stage_ref } { ...gestures }>
+                <Columns ref={ columns_ref } $font_size={ font_size } $font_family={ font_family }>
+                    <ChapterContent
+                        elements={ current_chapter_content.elements }
+                        translations={ translations }
+                        selection={ selection }
+                        originals={ originals }
+                        waiting={ !trouble }
+                        resolve_asset={ resolve_asset }
+                    />
+                </Columns>
+                { Array.from( { length: pages }, ( _, index ) => <SnapPoint key={ index } aria-hidden="true" style={ { left: `${ index * 100 }cqw` } } /> ) }
+            </Stage> }
 
-            { chapter_loading && <>
+            { ( loading || chapter_loading || !reading && !chapter_error ) && <Message aria-busy="true">
                 <SkeletonParagraph lines={ 4 } />
                 <SkeletonParagraph lines={ 5 } />
                 <SkeletonParagraph lines={ 3 } />
+            </Message> }
+
+            { chapter_error && <Message>
+                <LoadError title="Couldn't load this chapter" error={ `${ chapter_error }. Try again, or go to another chapter.` } on_retry={ retry_chapter } />
+            </Message> }
+
+            { reading && current_chapter_content?.elements?.length === 0 && <NoText>
+                <FileText strokeWidth={ 1.5 } aria-hidden="true" />
+                <p>There is no text in this part of the book.</p>
+            </NoText> }
+        </Paper>
+
+        { reading && <ServiceNotice reason={ trouble } is_owner={ me?.is_owner } on_try_again={ try_again } /> }
+
+        <PageBar>
+            <IconButton label="Previous page" icon={ <ChevronLeft strokeWidth={ 1.5 } /> } onClick={ () => turn_page( -1 ) } disabled={ current_chapter === 0 && page === 0 } />
+            <span>{ is_ready ? `Page ${ page + 1 } of ${ pages }` : `` }</span>
+            <IconButton label="Next page" icon={ <ChevronRight strokeWidth={ 1.5 } /> } onClick={ () => turn_page( 1 ) } disabled={ current_chapter >= spine.length - 1 && page >= pages - 1 } />
+        </PageBar>
+
+        { bubble_word && <WordBubble
+            key={ `${ bubble_word.sentence_id }:${ bubble_word.word_index }` }
+            anchor={ bubble_word.element }
+            meaning={ bubble_state?.meaning || ( bubble_state?.loading ? `…` : no_meaning ) }
+        >
+            { selection && <>
+                <Button icon={ <Languages strokeWidth={ 1.5 } /> } onClick={ () => show_original( selection.sentence_id ) }>Original</Button>
+                { eased[selection.sentence_id] && <Button icon={ <Sprout strokeWidth={ 1.5 } /> } disabled={ rewriting } onClick={ () => rewrite( selection.sentence_id ) }>
+                    { rewriting ? `Rewriting…` : `My level` }
+                </Button> }
+                { !eased[selection.sentence_id] && easier_level && <Button icon={ <Sprout strokeWidth={ 1.5 } /> } disabled={ rewriting || !!trouble } onClick={ () => rewrite( selection.sentence_id, { at: easier_level.code } ) }>
+                    { rewriting ? `Rewriting…` : `Easier` }
+                </Button> }
+                <Button icon={ <MessageCircleQuestion strokeWidth={ 1.5 } /> } onClick={ () => explain( selection.sentence_id ) }>Explain</Button>
             </> }
+        </WordBubble> }
 
-            { !chapter_loading && <LoadError
-                title="Couldn't load this chapter"
-                error={ chapter_error && `${ chapter_error }. Retry, or move to another chapter.` }
-                on_retry={ retry_chapter }
-            /> }
+        { choosing && <Modal title="Choose a language" width="30rem">
+            <Field>
+                <label htmlFor="first-open-language">Language you are learning</label>
+                <LanguagePicker id="first-open-language" value={ last_language } on_change={ set_last_language } book_language={ source_language } />
+            </Field>
+            <Field>
+                <strong>Your level</strong>
+                <LevelPicker value={ last_level } on_change={ set_last_level } />
+            </Field>
+            <Hint>Tap a word for its meaning. Hold a sentence to see the original.</Hint>
+            <ModalActions>
+                <Button variant="quiet" icon={ <ArrowLeft strokeWidth={ 1.5 } /> } onClick={ () => navigate( `/library` ) }>Back to library</Button>
+                <Button variant="primary" data-autofocus disabled={ is_same_language( source_language, last_language ) } onClick={ start_reading }>Start reading</Button>
+            </ModalActions>
+        </Modal> }
 
-            { !chapter_loading && !chapter_error && current_chapter_content?.elements?.length > 0
-                && <ChapterContent
-                    elements={ current_chapter_content.elements }
-                    translations={ translations }
-                    translation_selection={ translation_selection }
-                    selected_word_lookup={ selected_word_lookup }
-                    on_select_word={ select_translation_word }
-                    resolve_asset={ resolve_asset }
-                /> }
-
-            { !chapter_loading && !chapter_error && current_chapter_content?.elements?.length === 0
-                && <ChapterEmpty>
-                    <FileText strokeWidth={ 1.5 } aria-hidden="true" />
-                    <p>This chapter has no translatable text content.</p>
-                    { current_chapter < spine.length - 1 && <Button icon={ <ChevronRight strokeWidth={ 1.5 } /> } onClick={ next_chapter }>
-                        Next chapter
-                    </Button> }
-                </ChapterEmpty> }
-
-        </ReadingArea>
-
-        <ReaderDock ref={ reader_dock_ref } data-reader-dock>
-            { translation_selection && selected_sentence && <TranslationInfoSheet
-                key={ selected_sentence.id }
-                original={ selected_sentence.text }
-                word_by_word_segments={ word_by_word_segments }
-                word_by_word_loading={ word_by_word_loading }
-                on_close={ close_translation_sheet }
-                on_explain={ explain_selected_translation }
-                on_select_word={ select_word_by_word }
-            /> }
-
-            <BottomBar>
-                <StatusRow>
-                    <LevelBadge cefr={ level_info.cefr } label={ level_info.label } />
-                    { ( is_offline || current_chapter_translating ) && <StatusPill
-                        tone={ is_offline ? `warning` : `info` }
-                        icon={ is_offline ? <WifiOff strokeWidth={ 1.5 } aria-hidden="true" /> : <Loader2 className="spin" strokeWidth={ 1.5 } aria-hidden="true" /> }
-                        aria-live="polite"
-                    >
-                        { is_offline
-                            ? `Offline · ${ translated_sentence_count }/${ translation_sentence_count } cached`
-                            : `Translating · ${ translated_sentence_count }/${ translation_sentence_count }` }
-                    </StatusPill> }
-                    { ( token_usage.prompt_tokens > 0 || token_usage.completion_tokens > 0 ) && <TokenStats>
-                        { format_tokens( token_usage.prompt_tokens + token_usage.completion_tokens ) } tokens
-                        · { format_cost( estimate_cost( token_usage.prompt_tokens, token_usage.completion_tokens, model ) ) }
-                    </TokenStats> }
-                </StatusRow>
-                <ProgressBar percent={ progress } label="Book progress" />
-                <NavRow>
-                    <Button icon={ <ChevronLeft strokeWidth={ 1.5 } /> } onClick={ prev_chapter } disabled={ current_chapter === 0 }>
-                        Prev
-                    </Button>
-                    <ProgressText>{ current_chapter + 1 } / { spine.length } · { progress }%</ProgressText>
-                    <Button onClick={ next_chapter } disabled={ current_chapter >= spine.length - 1 }>
-                        Next
-                        <ChevronRight strokeWidth={ 1.5 } />
-                    </Button>
-                </NavRow>
-            </BottomBar>
-        </ReaderDock>
-
-        { /* Settings Drawer */ }
         <SettingsDrawer
             is_open={ settings_open }
             on_close={ () => set_settings_open( false ) }
-            show_language={ true }
+            book={ reading && {
+                language, level, source_language, update_source_language, change_reading,
+                saved_count, sentence_count: chapter_sentences.length, can_save: !trouble,
+                is_saving: saving_now?.chapter === current_chapter && saved_count < chapter_sentences.length && !trouble,
+                save_chapter: () => set_saving( { key: saving_key, chapter: current_chapter, sentences: chapter_sentences } )
+            } }
         />
 
-        { /* Explanation Popover */ }
-        { explanation_data && <ExplanationPopover
-            sentence_id={ explanation_data.sentence_id }
-            original={ explanation_data.original }
-            translated={ explanation_data.translated }
-            refresh_key={ explanation_data.refresh_key || 0 }
+        { explained && <ExplanationPopover
+            sentence={ explained }
+            translated={ translations[explained_id] }
             source_language={ source_language }
-            target_language={ last_language }
-            on_retranslate={ handle_retranslate_sentence }
-            on_close={ () => set_explanation_data( null ) }
+            target_language={ language }
+            level={ level }
+            glossary={ glossary }
+            on_translate_again={ () => translate_again( explained, { fresh: true, at: eased[explained_id] || level } ) }
+            on_close={ () => set_explained_id( null ) }
         /> }
 
-    </Page>
+    </Screen>
 
 }

@@ -16,39 +16,44 @@ export const versioned_cache_key = ( key ) => PROMPT_VERSION > 1 ? `${ key }:v${
 // --- Level definitions ---
 
 export const LEVELS = [
-    { code: `a0`, label: `Caveman`, cefr: `A0`, description: `Very very simplified language that is mostly, but not always, correct`,
-        lvl_guidelines: `Use tiny vocabulary, repeated concrete words, and very short sentence fragments. Prefer clarity over correctness. Grammar may be rough or incomplete when that makes the meaning easier.`,
+    { code: `a0`, label: `Caveman`, cefr: `A0`, description: `A few tiny words`,
+        example: `The house is pretty.`,
+        lvl_guidelines: `HARD LIMITS: exactly ONE sentence of at most 4 words. Only the 200 most common words. One idea; drop everything else. The grammar must be correct.`,
         lvl_example: multiline_trim( `
             1. Original: "The building's architecture is reminiscent of the Gothic beauty of a European cathedral"
-            2. Rewritten: "Big old building. Very pretty. Like big church."
-            3. Then translate the rewritten sentence into the target language, keeping it extremely simple even if the result is not fully correct.
+            2. Rewritten: "The building is pretty."
+            3. Then translate the rewritten sentence into the target language.
         ` )
     },
     { code: `a1`, label: `Toddler`, cefr: `A1`, description: `Very simple words, short sentences`,
-        lvl_guidelines: `Use only the most basic vocabulary and very simple sentence structures. Avoid any complex grammar or idiomatic expressions.`,
+        example: `The old house was beautiful.`,
+        lvl_guidelines: `HARD LIMITS: at most 7 words per sentence. Only the 500 most common words. One clause, no subordinate clauses.`,
         lvl_example: multiline_trim( `
             1. Original: "The building's architecture is reminiscent of the Gothic beauty of a European cathedral"
-            2. Rewritten: "The building is beautiful."
+            2. Rewritten: "The old building was beautiful."
             3. Then translate the rewritten sentence into the target language.
         ` )
     },
-    { code: `a2`, label: `Primary Schooler`, cefr: `A2`, description: `Basic vocabulary, simple structure`,
-        lvl_guidelines: `Use basic vocabulary and simple sentence structures. Lightly simplify complex ideas but keep the main point. Basic conjunctions (and, but, because) are ok.`,
+    { code: `a2`, label: `Primary Schooler`, cefr: `A2`, description: `Basic words, simple structure`,
+        example: `The house was old and beautiful, like a church.`,
+        lvl_guidelines: `HARD LIMITS: at most 12 words per sentence. Only the 1500 most common words. At most one "and", "but" or "because".`,
         lvl_example: multiline_trim( `
             1. Original: "The building's architecture is reminiscent of the Gothic beauty of a European cathedral"
-            2. Rewritten: "The building is very beautiful and old, like a famous church in Europe."
+            2. Rewritten: "The building is old and beautiful, like a church."
             3. Then translate the rewritten sentence into the target language.
         ` )
     },
-    { code: `b1-b2`, label: `High Schooler`, cefr: `B1-B2`, description: `Moderate vocabulary, compound sentences`,
-        lvl_guidelines: `Use moderate vocabulary. Compound and complex sentences are fine. Preserve the main meaning but simplify obscure idioms and cultural references. Approximate literary style.`,
+    { code: `b1-b2`, label: `High Schooler`, cefr: `B1-B2`, description: `Everyday words, longer sentences`,
+        example: `The gothic house had a design that really touched him.`,
+        lvl_guidelines: `HARD LIMITS: at most 20 words per sentence. Everyday words only; replace literary words and images with plain ones.`,
         lvl_example: multiline_trim( `
             1. Original: "The building's architecture is reminiscent of the Gothic beauty of a European cathedral"
             2. Rewritten: "The building's design reminds me of the beautiful Gothic cathedrals you see in Europe."
             3. Then translate the rewritten sentence into the target language.
         ` )
     },
-    { code: `c1-c2`, label: `Adult`, cefr: `C1-C2`, description: `Full complexity, nuance is preserved`,
+    { code: `c1-c2`, label: `Adult`, cefr: `C1-C2`, description: `The full style of the author`,
+        example: `The gothic style house had an architecture that really inspired his soul.`,
         lvl_guidelines: `Full vocabulary and natural expression. Preserve style, tone, literary devices, and nuance. This should read like a professional translation.`,
         lvl_example: multiline_trim( `
             1. Original: "The building's architecture is reminiscent of the Gothic beauty of a European cathedral"
@@ -260,46 +265,27 @@ export const build_explanation_prompt = ( source_language, target_language, leve
 }
 
 /**
- * Builds a prompt for looking up a single word's translation
- * @param {string} word
- * @param {string} source_language
- * @param {string} target_language
- * @param {string} sentence_context
- * @returns {Object} { system, user }
- */
-export const build_word_lookup_prompt = ( word, source_language, target_language, sentence_context ) => ( {
-
-    system: multiline_trim( `
-        You are a dictionary. Given a word in ${ target_language }, respond with
-        the most likely equivalent in ${ source_language }. Consider the sentence
-        context for disambiguation.
-
-        Respond with ONLY the word or short phrase. No explanations.
-    ` ),
-
-    user: `Sentence: "${ sentence_context }"\n\nWord: ${ word }`
-
-} )
-
-/**
  * Builds a prompt for looking up every word of one sentence in a single request
  * @param {string[]} words - Target-language words, in sentence order
  * @param {string} source_language
  * @param {string} target_language
- * @param {string} sentence_context
+ * @param {string} sentence_context - The translated sentence the words come from
+ * @param {string} [original] - The author's sentence, which settles ambiguous words
  * @returns {Object} { system, user }
  */
-export const build_word_batch_prompt = ( words, source_language, target_language, sentence_context ) => ( {
+export const build_word_batch_prompt = ( words, source_language, target_language, sentence_context, original = `` ) => ( {
 
     system: multiline_trim( `
         You are a dictionary. Given a sentence in ${ target_language } and a JSON list of words
         from it, in order, respond with the most likely equivalent in ${ source_language } for
-        EACH word as it is used in that sentence. Consider the sentence context for disambiguation.
+        EACH word as it is used in that sentence. Consider the sentence context for disambiguation,
+        and the original ${ source_language } sentence when given. Gloss what the word says in the
+        ${ target_language } sentence, even where the original says it differently.
 
         Respond with ONLY a JSON object { "glosses": [ ... ] } holding exactly one short string
         per word, in the same order. No explanations.
     ` ),
 
-    user: `Sentence: "${ sentence_context }"\n\nWords: ${ JSON.stringify( words ) }`
+    user: `Sentence: "${ sentence_context }"${ original ? `\n\nOriginal: "${ original }"` : `` }\n\nWords: ${ JSON.stringify( words ) }`
 
 } )

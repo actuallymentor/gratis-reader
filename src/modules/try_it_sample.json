@@ -1,0 +1,254 @@
+{
+    "original": [
+        "It was on a dreary night of November that I beheld the accomplishment of my toils.",
+        "It was already one in the morning; the rain pattered dismally against the panes, and my candle was nearly burnt out.",
+        "By the glimmer of the half-extinguished light, I saw the dull yellow eye of the creature open."
+    ],
+    "levels": {
+        "a0": [
+            {
+                "translated": "Vi mi trabajo listo.",
+                "meanings": {
+                    "vi": "I saw",
+                    "mi": "my",
+                    "trabajo": "work",
+                    "listo": "finished"
+                }
+            },
+            {
+                "translated": "Era la una; llovía.",
+                "meanings": {
+                    "era": "was",
+                    "la": "the",
+                    "una": "one",
+                    "llovía": "it was raining"
+                }
+            },
+            {
+                "translated": "Vi su ojo abrirse.",
+                "meanings": {
+                    "vi": "I saw",
+                    "su": "its",
+                    "ojo": "eye",
+                    "abrirse": "open"
+                }
+            }
+        ],
+        "a1": [
+            {
+                "translated": "Una noche de noviembre, vi mi creación.",
+                "meanings": {
+                    "una": "a",
+                    "noche": "night",
+                    "de": "of",
+                    "noviembre": "November",
+                    "vi": "saw",
+                    "mi": "my",
+                    "creación": "creation"
+                }
+            },
+            {
+                "translated": "Era la una y llovía mucho.",
+                "meanings": {
+                    "era": "was",
+                    "la": "the",
+                    "una": "one",
+                    "y": "and",
+                    "llovía": "it was raining",
+                    "mucho": "heavily"
+                }
+            },
+            {
+                "translated": "Vi el ojo amarillo abrirse.",
+                "meanings": {
+                    "vi": "saw",
+                    "el": "the",
+                    "ojo": "eye",
+                    "amarillo": "yellow",
+                    "abrirse": "open"
+                }
+            }
+        ],
+        "a2": [
+            {
+                "translated": "Era una noche triste de noviembre cuando vi el resultado de mi trabajo.",
+                "meanings": {
+                    "era": "was",
+                    "una": "a",
+                    "noche": "night",
+                    "triste": "dreary",
+                    "de": "of",
+                    "noviembre": "November",
+                    "cuando": "when",
+                    "vi": "saw",
+                    "el": "the",
+                    "resultado": "result",
+                    "mi": "my",
+                    "trabajo": "work"
+                }
+            },
+            {
+                "translated": "Era la una de la mañana. La lluvia golpeaba la ventana y mi vela casi se apagaba.",
+                "meanings": {
+                    "era": "was",
+                    "la": "the",
+                    "una": "one",
+                    "de": "of",
+                    "mañana": "morning",
+                    "lluvia": "rain",
+                    "golpeaba": "pattered",
+                    "ventana": "window",
+                    "y": "and",
+                    "mi": "my",
+                    "vela": "candle",
+                    "casi": "nearly",
+                    "se": "itself",
+                    "apagaba": "was going out"
+                }
+            },
+            {
+                "translated": "Con la poca luz, vi abrirse el ojo amarillo de la criatura.",
+                "meanings": {
+                    "con": "by",
+                    "la": "the",
+                    "poca": "little",
+                    "luz": "light",
+                    "vi": "I saw",
+                    "abrirse": "open",
+                    "el": "the",
+                    "ojo": "eye",
+                    "amarillo": "yellow",
+                    "de": "of",
+                    "criatura": "creature"
+                }
+            }
+        ],
+        "b1-b2": [
+            {
+                "translated": "Una triste noche de noviembre, por fin vi terminado el trabajo que tanto me había costado.",
+                "meanings": {
+                    "una": "a",
+                    "triste": "dreary",
+                    "noche": "night",
+                    "de": "of",
+                    "noviembre": "November",
+                    "por": "at",
+                    "fin": "last",
+                    "vi": "saw",
+                    "terminado": "completed",
+                    "el": "the",
+                    "trabajo": "work",
+                    "que": "that",
+                    "tanto": "so much",
+                    "me": "me",
+                    "había": "had",
+                    "costado": "cost"
+                }
+            },
+            {
+                "translated": "Era la una de la mañana; la lluvia golpeaba las ventanas y mi vela estaba a punto de apagarse.",
+                "meanings": {
+                    "era": "was",
+                    "la": "the",
+                    "una": "one",
+                    "de": "in",
+                    "mañana": "morning",
+                    "lluvia": "rain",
+                    "golpeaba": "beat",
+                    "las": "the",
+                    "ventanas": "windows",
+                    "y": "and",
+                    "mi": "my",
+                    "vela": "candle",
+                    "estaba": "was",
+                    "a": "at",
+                    "punto": "point",
+                    "apagarse": "going out"
+                }
+            },
+            {
+                "translated": "Con la poca luz que quedaba, vi abrirse el ojo amarillo y apagado de la criatura.",
+                "meanings": {
+                    "con": "by",
+                    "la": "the",
+                    "poca": "little",
+                    "luz": "light",
+                    "que": "that",
+                    "quedaba": "remained",
+                    "vi": "saw",
+                    "abrirse": "open",
+                    "el": "the",
+                    "ojo": "eye",
+                    "amarillo": "yellow",
+                    "y": "and",
+                    "apagado": "dull",
+                    "de": "of",
+                    "criatura": "creature"
+                }
+            }
+        ],
+        "c1-c2": [
+            {
+                "translated": "Fue en una desapacible noche de noviembre cuando contemplé culminar mis esfuerzos.",
+                "meanings": {
+                    "fue": "was",
+                    "en": "on",
+                    "una": "a",
+                    "desapacible": "dreary",
+                    "noche": "night",
+                    "de": "of",
+                    "noviembre": "November",
+                    "cuando": "when",
+                    "contemplé": "beheld",
+                    "culminar": "culminate",
+                    "mis": "my",
+                    "esfuerzos": "efforts"
+                }
+            },
+            {
+                "translated": "Ya era la una de la madrugada; la lluvia tamborileaba lúgubremente contra los cristales y mi vela estaba a punto de consumirse.",
+                "meanings": {
+                    "ya": "already",
+                    "era": "was",
+                    "la": "the",
+                    "una": "one",
+                    "de": "in",
+                    "madrugada": "morning",
+                    "lluvia": "rain",
+                    "tamborileaba": "drummed",
+                    "lúgubremente": "dismally",
+                    "contra": "against",
+                    "los": "the",
+                    "cristales": "panes",
+                    "y": "and",
+                    "mi": "my",
+                    "vela": "candle",
+                    "estaba": "was",
+                    "a": "to",
+                    "punto": "point",
+                    "consumirse": "burn out"
+                }
+            },
+            {
+                "translated": "A la tenue luz de la llama casi extinta, vi abrirse el apagado ojo amarillo de la criatura.",
+                "meanings": {
+                    "a": "by",
+                    "la": "the",
+                    "tenue": "faint",
+                    "luz": "light",
+                    "de": "of",
+                    "llama": "flame",
+                    "casi": "almost",
+                    "extinta": "extinguished",
+                    "vi": "I saw",
+                    "abrirse": "to open",
+                    "el": "the",
+                    "apagado": "dull",
+                    "ojo": "eye",
+                    "amarillo": "yellow",
+                    "criatura": "creature"
+                }
+            }
+        ]
+    }
+}

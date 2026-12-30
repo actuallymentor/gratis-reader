@@ -1,7 +1,8 @@
-import { memo, useState } from 'react'
+import { memo } from 'react'
 import styled from 'styled-components'
 import { BookOpen, Info, Loader2 } from 'lucide-react'
 import { Button } from '../atoms/Button.jsx'
+import ClassicCover from '../atoms/ClassicCover.jsx'
 import ExpandingAction from '../atoms/ExpandingAction.jsx'
 
 // Phones: a compact row with the cover beside the details. Wider screens: a vertical card.
@@ -36,33 +37,13 @@ const Cover = styled.div`
     aspect-ratio: 2 / 3;
     align-self: start;
     border-radius: var(--radius-s);
-    background: linear-gradient(135deg, var(--accent-light), var(--accent));
-    display: flex;
-    align-items: center;
-    justify-content: center;
     overflow: hidden;
 
-    picture, img {
-        width: 100%;
-        height: 100%;
-    }
-
-    img { object-fit: cover; }
-
-    @media (min-width: 600px) { border-radius: 0; }
-`
-
-const CoverPlaceholder = styled.div`
-    font-family: var(--font-heading);
-    font-size: 0.75rem;
-    color: white;
-    text-align: center;
-    padding: var(--space-xs);
-    word-break: break-word;
-
     @media (min-width: 600px) {
-        font-size: 1.2em;
-        padding: var(--space-m);
+        border-radius: 0;
+
+        /* The title that stands in for a missing cover */
+        > span { font-size: 1.125rem; }
     }
 `
 
@@ -128,29 +109,13 @@ const ButtonRow = styled.div`
  */
 function GutenbergCard( { book, on_info, on_read, is_importing, is_imported } ) {
 
-    const [ cover_failed, set_cover_failed ] = useState( false )
     const author = book.authors?.[0]?.name || `Unknown`
     const summary = book.summaries?.[0] || ``
-    const base = `/gutenberg_epubs/${ book.id }`
 
     return <Card>
 
         <Cover>
-            { !cover_failed
-                ? <picture>
-                    <source
-                        type="image/webp"
-                        srcSet={ `${ base }-xs.webp 64w, ${ base }-sm.webp 128w, ${ base }-md.webp 200w, ${ base }-lg.webp 400w` }
-                        sizes="(max-width: 599px) 72px, (max-width: 767px) calc((100vw - 5.5rem) / 2), 280px"
-                    />
-                    <img
-                        src={ `${ base }.jpg` }
-                        alt={ book.title }
-                        loading="lazy"
-                        onError={ () => set_cover_failed( true ) }
-                    />
-                </picture>
-                : <CoverPlaceholder>{ book.title }</CoverPlaceholder> }
+            <ClassicCover id={ book.id } title={ book.title } sizes="(max-width: 599px) 72px, (max-width: 767px) calc((100vw - 5.5rem) / 2), 280px" />
         </Cover>
 
         <Body>
